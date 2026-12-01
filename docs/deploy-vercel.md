@@ -139,21 +139,21 @@ database URL in this order (`resolveDatabaseUrl` in
 2. `POSTGRES_URL_NON_POOLING` — the integration's direct connection
    (port `5432`, no PgBouncer). Preferred: it works identically for
    migrations and for runtime with `Bun.SQL`.
-3. `POSTGRES_URL` — the integration's pooled connection. Usable at
-   runtime; do not run migrations against it.
+3. `POSTGRES_URL` — the integration's pooled connection. Works for
+   runtime and migrations alike (see the Supabase section below).
 4. Local default `sqlite://storage/alumnigrad.db` — which the Vercel
    guard (`assertVercelDatabase`) refuses, so a deployment with none of
    the variables set fails fast with a message naming the missing
    variables instead of booting on ephemeral SQLite.
 
 `POSTGRES_PRISMA_URL` is deliberately **not** read: it is the
-Prisma-oriented form of the pooled URL and its pooling mode cannot be
-verified from the integration's variable list, so using it could
-silently pick a transaction-mode pooler that breaks migrations.
+Prisma-oriented form of the pooled URL and there is no reason to prefer
+it over `POSTGRES_URL`.
 
 For migrations, run them locally against the **direct** URL — the value
 of `POSTGRES_URL_NON_POOLING` from the Vercel project settings (or the
-Supabase dashboard's direct connection string):
+Supabase dashboard's direct connection string). The transaction pooler
+URL works too (see below); the direct URL is just faster:
 
 ```sh
 DATABASE_URL='<value of POSTGRES_URL_NON_POOLING>' \
@@ -179,21 +179,27 @@ Supabase project, then set `DATABASE_URL` to its
 connection string (Project Settings → Database → Connection string, URI
 format, e.g. `postgres://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`).
 
-Run migrations against the **direct connection or the session-mode
-pooler** (port `5432`), not the transaction-mode PgBouncer pooler
-(port `6543`):
+Any Supabase connection string works for both the app and migrations,
+including the transaction-mode pooler (port `6543`): `openDatabase`
+(`src/server/db/index.ts`) opens PostgreSQL with `prepare: false`, so no
+named prepared statement is ever created and the transaction pooler's
+reused server connections cannot collide with one (`prepared statement …
+already exists` used to kill boot on exactly that URL). The direct
+connection or the session-mode pooler (port `5432`) is still preferred
+when you have the choice — without named statements every query is
+parsed and planned again on each run — but it is no longer required.
 
 ```sh
 DATABASE_URL='postgres://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
   bun src/server/main.ts migrate
 ```
 
-Transaction-mode pooling breaks the multi-statement, transactional
-behaviour migrations rely on; the session-mode pooler keeps one server
-connection per client session, so `migrate` (and the app's pooled
-queries) behave like a direct connection. The app itself may use either
-pooler URL at runtime, but migrations must use the direct / session-mode
-one.
+Note the precedence: a manually set `DATABASE_URL` wins over the
+integration's `POSTGRES_URL_NON_POOLING` (see `resolveDatabaseUrl` in
+`src/server/config.ts`). If you paste the transaction pooler URL
+(port `6543`) as `DATABASE_URL` yourself, that is the URL the app uses —
+it works, via `prepare: false` above, but the integration's direct URL
+is the faster one.
 
 Scope note, stated honestly: **only Supabase Postgres is used.** The
 app does not use Supabase Auth (logins stay in the app's own

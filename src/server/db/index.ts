@@ -29,6 +29,16 @@ export function dialectOf(url: string): Dialect {
 
 /**
  * Opens a database. SQLite enables foreign keys and WAL; PostgreSQL connections use UTC; MySQL must run in UTC.
+ *
+ * PostgreSQL never uses named prepared statements (`prepare: false`): a transaction-mode
+ * pooler (PgBouncer/Supavisor — for example the Supabase transaction pooler URL on port
+ * 6543, which is the connection string the Supabase dashboard shows first) reuses server
+ * connections across sessions without `DISCARD ALL`, so a named statement prepared by one
+ * session collides with the next session's identical statement and the query fails with
+ * `prepared statement "PSELECT …$0" already exists`. On Vercel this killed boot itself,
+ * because the very first migration query prepares that statement. Unnamed statements keep
+ * tagged-template values as bound parameters (still injection-safe); queries are just
+ * parsed and planned again on every run, and are not pipelined.
  * @param url - `sqlite://path/to.db`, `:memory:`, `postgres://…` or `mysql://…`.
  */
 export async function openDatabase(url: string): Promise<Db> {
@@ -40,7 +50,10 @@ export async function openDatabase(url: string): Promise<Db> {
           adapter: "sqlite",
           filename: url === ":memory:" ? ":memory:" : url.replace(/^sqlite:\/\//, ""),
         })
-      : new SQL({ url: normalized, ...(dialect === "postgres" ? { connection: { TimeZone: "UTC" } } : {}) });
+      : new SQL({
+          url: normalized,
+          ...(dialect === "postgres" ? { connection: { TimeZone: "UTC" }, prepare: false } : {}),
+        });
   if (dialect === "sqlite") {
     await sql`PRAGMA foreign_keys = ON`;
     if (url !== ":memory:") await sql`PRAGMA journal_mode = WAL`;

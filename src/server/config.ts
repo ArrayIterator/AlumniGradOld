@@ -61,14 +61,16 @@ export function stableBuildId(version: string, override?: string): string {
  *    A direct connection works for both migrations and runtime with
  *    `Bun.SQL`, with no pooling-mode surprises.
  * 3. `POSTGRES_URL` — the pooled connection installed by the same
- *    integration. Usable at runtime; migrations should still run against
- *    the direct URL (see `docs/deploy-vercel.md`).
+ *    integration. Works for runtime and migrations alike: `openDatabase`
+ *    opens PostgreSQL with `prepare: false`, so a transaction-mode pooler
+ *    (which reuses server connections without `DISCARD ALL`) cannot trip
+ *    over named prepared statements. The direct URL above is still the
+ *    faster choice when both are available.
  * 4. Local default `sqlite://storage/alumnigrad.db`.
  *
  * `POSTGRES_PRISMA_URL` is deliberately **not** used: it is the
- * Prisma-oriented form of the pooled URL, and its pooling mode cannot
- * be verified from the integration's variable list alone — using it
- * could silently pick a transaction-mode pooler that breaks migrations.
+ * Prisma-oriented form of the pooled URL, and there is no reason to prefer
+ * it over `POSTGRES_URL` now that the pooler works (see point 3).
  *
  * @param env - environment to read from.
  * @returns the first non-empty database URL, or the local SQLite default.
