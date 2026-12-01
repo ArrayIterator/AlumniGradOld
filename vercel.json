@@ -4,7 +4,7 @@
   "bunVersion": "1.x",
   "functions": {
     "server.ts": {
-      "includeFiles": ["migrations/**", "themes/**", "locales/**"],
+      "includeFiles": "{migrations/**,themes/**,locales/**}",
       "maxDuration": 60
     }
   },

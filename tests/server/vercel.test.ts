@@ -90,6 +90,24 @@ function globMatches(pattern: string, path: string): boolean {
   return new RegExp(`^${source}$`).test(path);
 }
 
+/**
+ * Expands a single `{a,b,c}` brace group in a Vercel glob into its
+ * alternatives (Vercel `includeFiles` is one glob string, e.g.
+ * `"{migrations/**,themes/**,locales/**}"`). Patterns without braces are
+ * returned unchanged.
+ */
+function expandGlobBraces(pattern: string): string[] {
+  const open = pattern.indexOf("{");
+  const close = pattern.indexOf("}", open + 1);
+  if (open === -1 || close === -1) return [pattern];
+  const head = pattern.slice(0, open);
+  const tail = pattern.slice(close + 1);
+  return pattern
+    .slice(open + 1, close)
+    .split(",")
+    .map((alt) => `${head}${alt}${tail}`);
+}
+
 describe("vercel sqlite guard", () => {
   test("refuses SQLite when VERCEL=1", () => {
     const config = loadConfig({ NODE_ENV: "test", APP_SECRET: TEST_SECRET });
@@ -182,7 +200,7 @@ describe("vercel.json", () => {
     const json = JSON.parse(raw) as {
       bunVersion?: string;
       buildCommand?: string;
-      functions?: Record<string, { maxDuration?: number; includeFiles?: string | string[] }>;
+      functions?: Record<string, { maxDuration?: number; includeFiles?: string }>;
       regions?: string[];
     };
     expect(json.bunVersion).toBe("1.x");
@@ -232,10 +250,14 @@ describe("vercel.json", () => {
     const root = join(import.meta.dir, "../..");
     const raw = await readFile(join(root, "vercel.json"), "utf8");
     const json = JSON.parse(raw) as {
-      functions?: Record<string, { includeFiles?: string | string[] }>;
+      functions?: Record<string, { includeFiles?: string }>;
     };
     const includeFiles = json.functions?.["server.ts"]?.includeFiles;
-    const patterns = Array.isArray(includeFiles) ? includeFiles : [includeFiles];
+    // Vercel's schema requires includeFiles to be a single glob string, not
+    // an array — deployment dpl_5vnW (commit 106ff0e) failed schema
+    // validation with exactly this error: "includeFiles should be string".
+    expect(typeof includeFiles).toBe("string");
+    const patterns = expandGlobBraces(includeFiles as string);
     const files: string[] = [];
     const walk = async (dir: string) => {
       for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
