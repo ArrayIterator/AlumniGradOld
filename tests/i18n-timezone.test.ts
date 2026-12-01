@@ -315,10 +315,10 @@ describe("locale routing", () => {
 describe("Handlebars runtime: __ / _n / _x / date_format / seo_head / locale_flag", () => {
   const ctx: ThemeContext = {
     site: {
-      name: "Nusantara Institute of Technology",
-      short: "NIT",
+      name: "Owl Graduation",
+      short: "OG",
       tagline: "t",
-      url: "https://alumni.nit.ac.id",
+      url: "https://alumni.owlgraduation.example",
       lang: "id",
       timezone: "Asia/Jakarta",
       locales: ["id", "en"],
@@ -358,7 +358,7 @@ describe("Handlebars runtime: __ / _n / _x / date_format / seo_head / locale_fla
     const { html } = runtime.render("singular", ctx);
     expect(html).toContain('hreflang="id"');
     expect(html).toContain('hreflang="en"');
-    expect(html).toContain("https://alumni.nit.ac.id/id/archive/stories");
+    expect(html).toContain("https://alumni.owlgraduation.example/id/archive/stories");
     expect(html).toContain('content="id_ID"');
     expect(html).toContain("og:locale:alternate");
     expect(html).toContain('hreflang="x-default"');
@@ -367,8 +367,8 @@ describe("Handlebars runtime: __ / _n / _x / date_format / seo_head / locale_fla
   test("og locale tags and hreflang hrefs", () => {
     expect(ogLocaleTag("id")).toBe("id_ID");
     expect(ogLocaleTag("en")).toBe("en_US");
-    expect(hreflangHref("https://alumni.nit.ac.id", "en", "/archive/stories")).toBe(
-      "https://alumni.nit.ac.id/en/archive/stories",
+    expect(hreflangHref("https://alumni.owlgraduation.example", "en", "/archive/stories")).toBe(
+      "https://alumni.owlgraduation.example/en/archive/stories",
     );
   });
 });

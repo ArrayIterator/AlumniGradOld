@@ -51,8 +51,8 @@ import { freshDb } from "./server/helpers";
 
 const SECRET = "test-app-secret-that-is-long-enough-1234";
 const PASSWORD = "correct horse battery";
-const ORIGIN = "https://alumni.nit.ac.id";
-const RP_ID = "alumni.nit.ac.id";
+const ORIGIN = "https://alumni.owlgraduation.example";
+const RP_ID = "alumni.owlgraduation.example";
 
 async function makeUser(db: Awaited<ReturnType<typeof freshDb>>, email: string): Promise<string> {
   return createUser(
@@ -85,9 +85,9 @@ describe("password reset", () => {
   test("request/consume is single-use and revokes sessions", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "reset@nit.ac.id");
-      expect(await requestPasswordReset(db, "users", "nobody@nit.ac.id")).toBeNull();
-      const request = await requestPasswordReset(db, "users", "reset@nit.ac.id");
+      const userId = await makeUser(db, "reset@owlgraduation.example");
+      expect(await requestPasswordReset(db, "users", "nobody@owlgraduation.example")).toBeNull();
+      const request = await requestPasswordReset(db, "users", "reset@owlgraduation.example");
       expect(request).not.toBeNull();
       const { token } = await createSession(db, "users", userId, { ip: null, userAgent: null });
       expect(await findSession(db, "users", token)).not.toBeNull();
@@ -111,8 +111,8 @@ describe("TOTP MFA", () => {
   test("codes verify within the window and backup codes are single-use", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "mfa@nit.ac.id");
-      const enrolment = await enrolTotp(db, SECRET, userId, "AlumniGrad", "mfa@nit.ac.id");
+      const userId = await makeUser(db, "mfa@owlgraduation.example");
+      const enrolment = await enrolTotp(db, SECRET, userId, "AlumniGrad", "mfa@owlgraduation.example");
       expect(enrolment.otpauthUrl).toMatch(/^otpauth:\/\/totp\//);
       expect(enrolment.backupCodes).toHaveLength(8);
       expect(verifyTotpCode(enrolment.secret, currentTotpCode(enrolment.secret))).toBe(true);
@@ -177,7 +177,7 @@ describe("passkeys", () => {
   test("registration then authentication round-trips with a real P-256 key", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "passkey@nit.ac.id");
+      const userId = await makeUser(db, "passkey@owlgraduation.example");
       const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
       const jwk = publicKey.export({ format: "jwk" });
       const x = Buffer.from((jwk.x as string).replace(/-/g, "+").replace(/_/g, "/"), "base64");
@@ -280,7 +280,7 @@ describe("OAuth 2.0 server", () => {
   test("authorization code + PKCE exchange is single-use, refresh rotates", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "oauth@nit.ac.id");
+      const userId = await makeUser(db, "oauth@owlgraduation.example");
       const { secret } = await registerOAuthClient(db, {
         id: "client-1",
         name: "Test App",
@@ -378,7 +378,7 @@ describe("MCP rules and execution", () => {
   test("executeTool enforces auth, rules, approval and SQL read-only", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "mcp@nit.ac.id");
+      const userId = await makeUser(db, "mcp@owlgraduation.example");
       const { secret } = await registerOAuthClient(db, {
         id: "mcp-client-2",
         name: "MCP Client 2",

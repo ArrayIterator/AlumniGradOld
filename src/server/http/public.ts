@@ -221,6 +221,7 @@ function baseContext(
       name: site.siteName,
       short: site.siteShortName,
       tagline: site.siteTagline,
+      logoUrl: site.siteLogoUrl,
       url: site.siteUrl,
       lang,
       // Institutional default timezone (settings.defaultTimezone); per-user/member

@@ -169,7 +169,7 @@ describe("json-rpc", () => {
       const res = await app.rpc(
         "user.create",
         {
-          email: `x${role.length}@nit.ac.id`,
+          email: `x${role.length}@owlgraduation.example`,
           username: `x${role.length}x`,
           displayName: "X",
           password: PASSWORD,
@@ -185,7 +185,7 @@ describe("json-rpc", () => {
     const password = ` ${PASSWORD} `;
     const created = await app.rpc(
       "user.create",
-      { email: "space@nit.ac.id", username: "spacey", displayName: "S", password },
+      { email: "space@owlgraduation.example", username: "spacey", displayName: "S", password },
       admin,
     );
     expect(created.body.error).toBeUndefined();
@@ -199,14 +199,14 @@ describe("json-rpc", () => {
     expect(first.body.error?.data.risks).toEqual(["host_mode_allow_any"]);
     const invalid = await app.rpc("setting.update", { patch: { panelSlug: "portal" } }, admin);
     expect(invalid.body.error?.data.errors.panelSlug).toBeDefined();
-    const ok = await app.rpc("setting.update", { patch: { siteName: "NIT Alumni" } }, admin);
-    expect(ok.body.result.siteName).toBe("NIT Alumni");
+    const ok = await app.rpc("setting.update", { patch: { siteName: "Owl Graduation" } }, admin);
+    expect(ok.body.result.siteName).toBe("Owl Graduation");
     const log = await app.rpc("audit.list", { resourceType: "settings" }, admin);
     expect(log.body.result.total).toBeGreaterThanOrEqual(1);
     expect(log.body.result.items[0]).toMatchObject({
       action: "setting.update",
       before: { siteName: expect.any(String) },
-      after: { siteName: "NIT Alumni" },
+      after: { siteName: "Owl Graduation" },
     });
   });
 
@@ -277,7 +277,9 @@ describe("articles and public rendering", () => {
     expect(html).toContain("Reunion &lt;2026&gt;");
     expect(html).toContain("<p>See you</p>");
     expect(html).not.toContain("alert(1)");
-    expect(html).toContain('<link rel="canonical" href="https://alumni.nit.ac.id/post/reunion-2026">');
+    expect(html).toContain(
+      '<link rel="canonical" href="https://alumni.owlgraduation.example/post/reunion-2026">',
+    );
     expect(await (await app.get("/archive/stories")).text()).toContain("/post/reunion-2026");
     expect(await (await app.get("/search?q=reunion")).text()).toContain("/post/reunion-2026");
     expect(await (await app.get("/")).text()).toContain("/post/reunion-2026");

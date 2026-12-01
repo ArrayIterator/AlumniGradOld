@@ -1,7 +1,7 @@
 <footer class="site-footer">
   <div class="container footer-grid">
     <div>
-      <div class="brand"><span class="brand-mark">{{@root.site.short}}</span><span class="brand-text">{{@root.site.name}}</span></div>
+      <div class="brand">{{#if @root.site.logoUrl}}<img class="brand-logo" src="{{@root.site.logoUrl}}" alt="{{@root.site.name}}">{{else}}<span class="brand-mark">{{@root.site.short}}</span>{{/if}}<span class="brand-text">{{@root.site.name}}</span></div>
       <p class="muted">{{theme_config "footer_note"}}</p>
     </div>
     <div>

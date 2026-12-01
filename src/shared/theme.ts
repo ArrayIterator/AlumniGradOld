@@ -91,6 +91,8 @@ export interface ThemeContext {
     name: string;
     short: string;
     tagline: string;
+    /** Public URL of the site logo image; empty/absent renders the text brand-mark. */
+    logoUrl?: string;
     url: string;
     lang: string;
     /** IANA timezone used for presentation dates (e.g. `Asia/Jakarta`). */

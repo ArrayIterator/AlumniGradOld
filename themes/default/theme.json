@@ -1,5 +1,5 @@
 {
-  "name": "Nusantara Default",
+  "name": "AlumniGrad Default",
   "slug": "default",
   "version": "1.0.0",
   "author": "AlumniGrad",
@@ -22,7 +22,7 @@
     "show_reading_time": { "type": "boolean", "default": true, "label": "Show reading time" },
     "footer_note": {
       "type": "text",
-      "default": "Proudly connecting alumni since 1959.",
+      "default": "Proudly connecting alumni.",
       "label": "Footer note"
     }
   }

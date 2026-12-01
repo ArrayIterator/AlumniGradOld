@@ -519,7 +519,7 @@ export async function persistCertificatePdf(
   const storagePath = finalStoragePath(false, "documents", mediaId, "pdf", now);
   const absolute = join(uploadsRoot, storagePath);
   const digest = createHash("sha256").update(input.pdf).digest("hex");
-  // Cert numbers contain slashes (`NIT/CERT/2026/1234`); flatten them for a filename.
+  // Cert numbers contain slashes (`OG/CERT/2026/1234`); flatten them for a filename.
   const originalName = `${input.certNumber.replaceAll("/", "-")}.pdf`;
   let fileWritten = false;
   let rowInserted = false;
@@ -545,7 +545,7 @@ export async function persistCertificatePdf(
 
 /**
  * Issues a certificate from a valid ticket. The participant name defaults to the
- * ticket holder's display name; the certificate number is `NIT/CERT/YYYY/NNNN`.
+ * ticket holder's display name; the certificate number is `OG/CERT/YYYY/NNNN`.
  * @param verifyUrlBase - public base URL used to build the verification URL embedded in the PDF QR code.
  * @param t - module translator for error messages, or `undefined` for the English source keys.
  * @param opts - when `uploadsRoot` is given, the rendered PDF is persisted via
@@ -589,7 +589,7 @@ export async function issueCertificate(
   const year = new Date().getUTCFullYear();
   let certNumber = "";
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const candidate = `NIT/CERT/${year}/${String(1000 + Math.floor(Math.random() * 9000))}`;
+    const candidate = `OG/CERT/${year}/${String(1000 + Math.floor(Math.random() * 9000))}`;
     const clash = await db.sql`SELECT id FROM certificates WHERE cert_number = ${candidate}`;
     if (!clash.length) {
       certNumber = candidate;

@@ -21,7 +21,7 @@ afterEach(() => {
 async function stubResend(db: Db, failOnCall?: number): Promise<{ calls: { to: string }[] }> {
   const calls: { to: string }[] = [];
   await db.sql`INSERT INTO email_providers (id, kind, config_encrypted, is_active)
-    VALUES (${newId()}, 'resend', ${encryptSecret(TEST_APP_SECRET, JSON.stringify({ apiKey: "re_123", from: "noreply@nit.ac.id" }))}, 1)`;
+    VALUES (${newId()}, 'resend', ${encryptSecret(TEST_APP_SECRET, JSON.stringify({ apiKey: "re_123", from: "noreply@owlgraduation.example" }))}, 1)`;
   let n = 0;
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     n += 1;
@@ -70,7 +70,7 @@ async function boot(extra: RpcRegistry) {
     return (await res.json()) as { result?: Loose; error?: { code: number; message: string } };
   };
   const bossId = await base.userId("boss", ["superadmin"]);
-  const boss = await base.login("users", "boss@nit.ac.id");
+  const boss = await base.login("users", "boss@owlgraduation.example");
   return { ...base, rpc, bossId, boss };
 }
 
@@ -113,7 +113,7 @@ describe("newsletter.send", () => {
     await createMember(
       db,
       {
-        email: "member@nit.ac.id",
+        email: "member@owlgraduation.example",
         displayName: "Member",
         organization: null,
         password: PASSWORD,
@@ -133,7 +133,7 @@ describe("newsletter.send", () => {
     expect((sentAlumni.result as Loose).deliveredCount).toBe(1);
     expect((sentAlumni.result as Loose).failedCount).toBe(0);
     expect(typeof (sentAlumni.result as Loose).sentAt).toBe("string");
-    expect(calls.map((c) => c.to)).toEqual(["alum@nit.ac.id"]);
+    expect(calls.map((c) => c.to)).toEqual(["alum@owlgraduation.example"]);
     const resend = await rpc("newsletter.send", { id: alumniId }, boss);
     expect(resend.error?.code).toBe(-32009);
     const membersId = await mk("members");
@@ -176,7 +176,7 @@ describe("newsletter.send", () => {
     await createMember(
       db,
       {
-        email: "member@nit.ac.id",
+        email: "member@owlgraduation.example",
         displayName: "Member",
         organization: null,
         password: PASSWORD,
@@ -219,7 +219,7 @@ describe("newsletter.send", () => {
     const { calls } = await stubResend(db);
     const alumId = await userId("alum", ["user"]);
     await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
-    const alumEmail = "alum@nit.ac.id";
+    const alumEmail = "alum@owlgraduation.example";
     await createMember(
       db,
       {
@@ -251,21 +251,26 @@ describe("newsletter.trackOpen / newsletter.trackClick", () => {
       subscriber: "a@b.c",
     });
     expect(ghost.error?.code).toBe(-32005);
-    const open = await rpc("newsletter.trackOpen", { newsletterId: id, subscriber: "reader@nit.ac.id" });
+    const open = await rpc("newsletter.trackOpen", {
+      newsletterId: id,
+      subscriber: "reader@owlgraduation.example",
+    });
     expect(open.error).toBeUndefined();
     expect((open.result as Loose).gif).toMatch(/^data:image\/gif;base64,/);
     const badClick = await rpc("newsletter.trackClick", {
       newsletterId: id,
-      subscriber: "reader@nit.ac.id",
+      subscriber: "reader@owlgraduation.example",
       url: "javascript:alert(1)",
     });
     expect(badClick.error?.code).toBe(-32602);
     const click = await rpc("newsletter.trackClick", {
       newsletterId: id,
-      subscriber: "reader@nit.ac.id",
-      url: "https://alumni.nit.ac.id/events/open-house",
+      subscriber: "reader@owlgraduation.example",
+      url: "https://alumni.owlgraduation.example/events/open-house",
     });
-    expect((click.result as Loose).redirectUrl).toBe("https://alumni.nit.ac.id/events/open-house");
+    expect((click.result as Loose).redirectUrl).toBe(
+      "https://alumni.owlgraduation.example/events/open-house",
+    );
     const rows =
       await db.sql`SELECT action FROM audit_logs WHERE resource_type = 'newsletter' AND resource_id = ${id} AND action IN ('newsletter.open', 'newsletter.click') ORDER BY action`;
     expect(rows.map((r: Record<string, unknown>) => r.action)).toEqual([

@@ -31,7 +31,7 @@ describe("user.me / user.detail / member.profile", () => {
   test("user.me returns timezone, locale, roles and grants", async () => {
     const { body } = await app.rpc("user.me", {}, admin);
     expect(body.result).toMatchObject({
-      email: "root@nit.ac.id",
+      email: "root@owlgraduation.example",
       timezone: "Asia/Jakarta",
       preferredLocale: "id",
       roles: ["superadmin"],
@@ -42,7 +42,11 @@ describe("user.me / user.detail / member.profile", () => {
   test("user.detail returns the full panel record", async () => {
     const me = await app.rpc("user.me", {}, admin);
     const { body } = await app.rpc("user.detail", { id: me.body.result.id }, admin);
-    expect(body.result).toMatchObject({ email: "root@nit.ac.id", status: "active", roles: ["superadmin"] });
+    expect(body.result).toMatchObject({
+      email: "root@owlgraduation.example",
+      status: "active",
+      roles: ["superadmin"],
+    });
     expect(body.result.createdAt).toBeString();
   });
 
@@ -71,7 +75,7 @@ describe("locale.switch", () => {
     const { body } = await app.rpc("locale.switch", { locale: "en", timezone: "Asia/Singapore" }, admin);
     expect(body.result).toMatchObject({ locale: "en", timezone: "Asia/Singapore", persisted: true });
     const rows = await app.db
-      .sql`SELECT preferred_locale, timezone FROM users WHERE email = 'root@nit.ac.id'`;
+      .sql`SELECT preferred_locale, timezone FROM users WHERE email = 'root@owlgraduation.example'`;
     expect(rows[0]).toMatchObject({ preferred_locale: "en", timezone: "Asia/Singapore" });
     await app.rpc("locale.switch", { locale: "id", timezone: "Asia/Jakarta" }, admin);
   });

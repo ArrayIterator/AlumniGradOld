@@ -15,10 +15,10 @@ const only = (...names: TemplateName[]) => new Set<TemplateName>(names);
 
 const ctx = {
   site: {
-    name: "Nusantara Institute of Technology",
-    short: "NIT",
+    name: "Owl Graduation",
+    short: "OG",
     tagline: "t",
-    url: "https://alumni.nit.ac.id",
+    url: "https://alumni.owlgraduation.example",
     lang: "en",
     year: 2026,
     navigation: [],
@@ -72,7 +72,7 @@ describe("rendering", () => {
     expect(resolved).toBe("post");
     expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
     expect(html).not.toContain("<script>x</script>");
-    expect(html).toContain('<link rel="canonical" href="https://alumni.nit.ac.id/post/x">');
+    expect(html).toContain('<link rel="canonical" href="https://alumni.owlgraduation.example/post/x">');
     expect(html).toContain("<title>Hello &lt;World&gt; </title>".replace(" </title>", "</title>"));
   });
   test("renders 404 when nothing else matches", () => {

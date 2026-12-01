@@ -203,8 +203,8 @@ describe("sanitizer", () => {
   });
 
   test("keeps safe links", async () => {
-    expect(await sanitizeHtml(`<a href="https://nit.ac.id" class="x">ok</a>`)).toBe(
-      `<a href="https://nit.ac.id" class="x">ok</a>`,
+    expect(await sanitizeHtml(`<a href="https://owlgraduation.example" class="x">ok</a>`)).toBe(
+      `<a href="https://owlgraduation.example" class="x">ok</a>`,
     );
     expect(isSafeUrl("//evil.example")).toBe(false);
     expect(isSafeUrl(" JAVASCRIPT:alert(1)")).toBe(false);
@@ -213,12 +213,12 @@ describe("sanitizer", () => {
 
 describe("settings validation", () => {
   test("site URL must be a bare origin", () => {
-    expect(validateSiteUrl("https://alumni.nit.ac.id")).toBeNull();
+    expect(validateSiteUrl("https://alumni.owlgraduation.example")).toBeNull();
     // Empty means the site is global (domain-agnostic), not a missing value.
     expect(validateSiteUrl("")).toBeNull();
     for (const bad of [
-      "https://alumni.nit.ac.id/",
-      "https://u:p@alumni.nit.ac.id",
+      "https://alumni.owlgraduation.example/",
+      "https://u:p@alumni.owlgraduation.example",
       "ftp://x.y",
       "https://x.y/path",
       "https://x.y?q=1",

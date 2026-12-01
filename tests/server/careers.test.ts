@@ -37,7 +37,7 @@ async function boot() {
     return (await res.json()) as { result?: Loose; error?: { code: number; message: string } };
   };
   const bossId = await base.userId("boss", ["superadmin"]);
-  const boss = await base.login("users", "boss@nit.ac.id");
+  const boss = await base.login("users", "boss@owlgraduation.example");
   return { ...base, rpc, bossId, boss };
 }
 
@@ -113,7 +113,7 @@ describe("mentorship.request / mentorship.list", () => {
     const mentorId = await createUser(
       db,
       {
-        email: "mentor@nit.ac.id",
+        email: "mentor@owlgraduation.example",
         username: "mentor",
         displayName: "Mentor",
         password: PASSWORD,
@@ -140,7 +140,7 @@ describe("mentorship.request / mentorship.list", () => {
     // The mentor sees the pairing; an unrelated user sees none.
     const mentorLogin = await rpc("auth.login", {
       scope: "users",
-      login: "mentor@nit.ac.id",
+      login: "mentor@owlgraduation.example",
       password: PASSWORD,
     });
     expect(mentorLogin.error).toBeUndefined();

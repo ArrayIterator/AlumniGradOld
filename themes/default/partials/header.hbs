@@ -1,7 +1,7 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/">
-      <span class="brand-mark">{{@root.site.short}}</span>
+      {{#if @root.site.logoUrl}}<img class="brand-logo" src="{{@root.site.logoUrl}}" alt="{{@root.site.name}}">{{else}}<span class="brand-mark">{{@root.site.short}}</span>{{/if}}
       <span class="brand-text">{{@root.site.name}}<small>{{__ "Alumni Association"}}</small></span>
     </a>
     <nav class="nav" aria-label="Primary">

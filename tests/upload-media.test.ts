@@ -309,7 +309,7 @@ describe("ticket QR HMAC", () => {
       const ownerId = await createUser(
         db,
         {
-          email: "ticket@nit.ac.id",
+          email: "ticket@owlgraduation.example",
           username: "ticket",
           displayName: "Ticket",
           password: "correct horse battery",
@@ -350,7 +350,7 @@ describe("ticket QR HMAC", () => {
       const ownerId = await createUser(
         db,
         {
-          email: "ticket2@nit.ac.id",
+          email: "ticket2@owlgraduation.example",
           username: "ticket2",
           displayName: "Ticket",
           password: "correct horse battery",

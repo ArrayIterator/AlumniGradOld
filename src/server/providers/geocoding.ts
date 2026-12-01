@@ -63,7 +63,7 @@ export function dotPath(value: unknown, path: string): unknown {
 }
 
 /** Default `User-Agent` for the public Nominatim endpoint (required by its usage policy). */
-export const NOMINATIM_USER_AGENT = "AlumniGrad/0.1 (https://alumni.nit.ac.id)";
+export const NOMINATIM_USER_AGENT = "AlumniGrad/0.1 (https://owlgraduation.example)";
 /** Minimum gap between Nominatim Public requests (1 request / second). */
 export const NOMINATIM_MIN_INTERVAL_MS = 1000;
 

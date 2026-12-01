@@ -27,7 +27,7 @@ type RpcBody = { result?: Loose; error?: { code: number; message: string; data?:
 type Auth = { cookie: string; csrf: string };
 
 const PASSWORD = "correct horse battery";
-const SITE_URL = "https://alumni.nit.ac.id";
+const SITE_URL = "https://alumni.owlgraduation.example";
 
 let db: Db;
 let settings: SettingsStore;
@@ -72,7 +72,7 @@ beforeAll(async () => {
     const id = await createUser(
       db,
       {
-        email: `${username}@nit.ac.id`,
+        email: `${username}@owlgraduation.example`,
         username,
         displayName: username,
         password: PASSWORD,

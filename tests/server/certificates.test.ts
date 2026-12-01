@@ -24,7 +24,7 @@ import { SettingsStore } from "../../src/server/settings-store";
 import { defaultUploadsRoot } from "../../src/server/upload/http";
 import { freshDb, PASSWORD } from "./helpers";
 
-const SITE = "https://alumni.nit.ac.id";
+const SITE = "https://alumni.owlgraduation.example";
 
 type Loose = Record<string, unknown>;
 
@@ -63,7 +63,7 @@ async function bootE2() {
       createUser(
         db,
         {
-          email: `${username}@nit.ac.id`,
+          email: `${username}@owlgraduation.example`,
           username,
           displayName: username,
           password: PASSWORD,
@@ -135,7 +135,7 @@ describe("certificates", () => {
     const { body } = await app.rpc("certificate.issue", { ticketId, templateId }, admin);
     expect(body.error).toBeUndefined();
     const cert = body.result as Loose;
-    expect(cert.certNumber as string).toMatch(/^NIT\/CERT\/\d{4}\/\d{4}$/);
+    expect(cert.certNumber as string).toMatch(/^OG\/CERT\/\d{4}\/\d{4}$/);
     expect(cert.participantName).toBe("Partner");
     expect(cert.signature as string).toHaveLength(64);
     const pdf = Buffer.from(cert.pdfBase64 as string, "base64");
@@ -161,7 +161,7 @@ describe("certificates", () => {
       signature: "0".repeat(64),
     });
     expect(forged.body.result).toMatchObject({ valid: false, verifiedByHmac: false });
-    const unknown = await app.rpc("certificate.verify", { certNo: "NIT/CERT/2026/9999" });
+    const unknown = await app.rpc("certificate.verify", { certNo: "OG/CERT/2026/9999" });
     expect(unknown.body.result).toMatchObject({ valid: false });
   });
 

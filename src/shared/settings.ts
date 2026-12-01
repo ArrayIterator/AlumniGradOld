@@ -36,6 +36,12 @@ export interface Settings {
   siteName: string;
   siteShortName: string;
   siteTagline: string;
+  /**
+   * Public URL of the site logo image: a media-library URL (`/attachments/…`),
+   * a theme asset (`/assets/themes/…`), or an absolute `http(s)` URL. Empty
+   * means no logo — the theme renders the text brand-mark instead.
+   */
+  siteLogoUrl: string;
   /** Legacy language tag; {@link Settings.defaultLocale} is canonical for routing and rendering. */
   siteLanguage: string;
   /** Institutional default timezone (IANA), for example `Asia/Jakarta`. */
@@ -73,9 +79,12 @@ export interface Settings {
 
 /** Values used when a setting has never been saved. */
 export const DEFAULT_SETTINGS: Settings = {
-  siteName: "Nusantara Institute of Technology",
-  siteShortName: "NIT",
+  siteName: "Owl Graduation",
+  siteShortName: "OG",
   siteTagline: "Connecting 48,000 alumni across 62 countries",
+  // Bundled owl logo (theme asset); an admin replaces it with a media-library
+  // URL via `setting.update`, or clears it to render the text brand-mark.
+  siteLogoUrl: "/assets/themes/default/img/logo.svg",
   siteLanguage: "en",
   defaultTimezone: "Asia/Jakarta",
   defaultLocale: "id",
@@ -155,6 +164,25 @@ export function validateSiteUrl(value: unknown): string | null {
 }
 
 /**
+ * Validates the site logo URL: empty (no logo — the theme renders the text
+ * brand-mark), a site-relative path (a `/attachments/…` media URL or an
+ * `/assets/themes/…` theme asset), or an absolute `http(s)` URL.
+ * @returns an error message, or `null` when valid.
+ */
+export function validateSiteLogoUrl(value: unknown): string | null {
+  if (typeof value !== "string") return "Must be a URL or path.";
+  if (value === "") return null;
+  if (value.startsWith("/") && !value.startsWith("//") && value.length <= 500) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return "Must be a site-relative path or an absolute URL such as https://example.org/logo.svg.";
+  }
+  return url.protocol === "https:" || url.protocol === "http:" ? null : "Only http and https are supported.";
+}
+
+/**
  * Whether the site URL has been explicitly configured by an admin. An empty
  * (or blank) site URL means the site is global: it serves on whatever domain
  * a request arrives on, with no canonical host and no redirect.
@@ -224,6 +252,7 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
   siteName: text(160),
   siteShortName: text(16),
   siteTagline: text(240),
+  siteLogoUrl: validateSiteLogoUrl,
   siteLanguage: (v) =>
     typeof v === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(v)
       ? null

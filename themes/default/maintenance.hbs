@@ -1,6 +1,6 @@
 {{> head}}
 <main class="fullscreen center">
-  <div class="brand big"><span class="brand-mark">{{site.short}}</span></div>
+  <div class="brand big">{{#if site.logoUrl}}<img class="brand-logo" src="{{site.logoUrl}}" alt="{{site.name}}">{{else}}<span class="brand-mark">{{site.short}}</span>{{/if}}</div>
   <h1>{{__ "We'll be right back"}}</h1>
   <p class="lead muted">{{__ "{{name}} is undergoing scheduled maintenance." name=site.name}}{{#if maintenance.until}} {{__ "Expected back by {{until}}." until=maintenance.until}}{{/if}}</p>
   <p class="muted small">HTTP 503 · Retry-After: {{maintenance.retry_after}}s</p>

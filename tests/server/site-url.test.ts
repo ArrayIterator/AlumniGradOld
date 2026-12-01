@@ -29,7 +29,7 @@ describe("unconfigured site_url is global", () => {
       const html = await res.text();
       // The page's canonical URL follows the request host, not a pinned domain.
       expect(html).toContain(`<link rel="canonical" href="${host}/">`);
-      expect(html).not.toContain("alumni.nit.ac.id");
+      expect(html).not.toContain("alumni.owlgraduation.example");
       bodies.push(html);
     }
     // Same content on both hosts (modulo the per-response CSP nonce).
