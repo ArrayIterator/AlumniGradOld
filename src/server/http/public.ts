@@ -34,8 +34,12 @@ const MODULE_ROUTES: readonly [string, ModuleKey][] = [
   ["/archive/careers", "careers"],
 ];
 
-const moduleOff = (modules: Record<ModuleKey, boolean>, url: string) =>
-  MODULE_ROUTES.some(([prefix, key]) => !modules[key] && (url === prefix || url.startsWith(`${prefix}/`)));
+function moduleOff(modules: Record<ModuleKey, boolean>, url: string): boolean {
+  const path = url.split(/[?#]/, 1)[0] ?? url;
+  return MODULE_ROUTES.some(
+    ([prefix, key]) => !modules[key] && (path === prefix || path.startsWith(`${prefix}/`)),
+  );
+}
 
 const TYPE_LABEL: Record<ArticleType, string> = {
   post: "Stories",

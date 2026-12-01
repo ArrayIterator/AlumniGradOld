@@ -207,10 +207,18 @@ describe("json-rpc", () => {
   });
 
   test("disabled modules hide their public pages", async () => {
+    const nav = await app.rpc(
+      "setting.update",
+      { patch: { publicNavigation: [{ label: "Upcoming", url: "/events?when=soon" }] } },
+      admin,
+    );
+    expect(nav.body.error).toBeUndefined();
     expect((await app.get("/events")).status).toBe(200);
     await app.rpc("module.toggle", { key: "events", enabled: false }, admin);
     expect((await app.get("/events")).status).toBe(404);
-    expect(await (await app.get("/")).text()).not.toContain('href="/events"');
+    const home = await (await app.get("/")).text();
+    expect(home).not.toContain('href="/events"');
+    expect(home).not.toContain("/events?when=soon");
     await app.rpc("module.toggle", { key: "events", enabled: true }, admin);
     const events = await (await app.get("/events")).text();
     expect(events).toContain("No upcoming events yet");
