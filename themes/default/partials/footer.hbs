@@ -7,9 +7,9 @@
     <div>
       <h4>Explore</h4>
       <a href="/announcements">Announcements</a>
-      <a href="/events">Events</a>
-      <a href="/agenda">Agenda</a>
-      <a href="/archive/careers">Careers</a>
+      {{#if @root.site.modules.events}}<a href="/events">Events</a>{{/if}}
+      {{#if @root.site.modules.agenda}}<a href="/agenda">Agenda</a>{{/if}}
+      {{#if @root.site.modules.careers}}<a href="/archive/careers">Careers</a>{{/if}}
     </div>
     <div>
       <h4>Association</h4>

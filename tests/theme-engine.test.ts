@@ -22,6 +22,7 @@ const ctx = {
     lang: "en",
     year: 2026,
     navigation: [],
+    modules: { events: true, agenda: true, careers: true },
   },
   theme: { policy: "all_enabled", default: "system" },
   seo: { title: "Hello <World>", description: "d", path: "/post/x", type: "Article" },

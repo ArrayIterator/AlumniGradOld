@@ -126,6 +126,8 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     const url = new URL(req.url);
     const ip = clientIp(req, server?.requestIP(req)?.address ?? null, config.trustProxy);
     if (url.pathname === "/healthz") return Response.json({ ok: true, build: config.buildId });
+    if (url.pathname === "/favicon.ico")
+      return new Response(null, { status: 204, headers: { "cache-control": "public, max-age=86400" } });
 
     const site = await settings.get();
     const canonical = new URL(site.siteUrl);

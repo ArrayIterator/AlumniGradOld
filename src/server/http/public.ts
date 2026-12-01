@@ -27,6 +27,16 @@ export interface PublicPage {
 
 const PAGE_SIZE = 12;
 
+/** Public route prefixes owned by a module; navigation to them is hidden while it is off. */
+const MODULE_ROUTES: readonly [string, ModuleKey][] = [
+  ["/events", "events"],
+  ["/agenda", "agenda"],
+  ["/archive/careers", "careers"],
+];
+
+const moduleOff = (modules: Record<ModuleKey, boolean>, url: string) =>
+  MODULE_ROUTES.some(([prefix, key]) => !modules[key] && (url === prefix || url.startsWith(`${prefix}/`)));
+
 const TYPE_LABEL: Record<ArticleType, string> = {
   post: "Stories",
   page: "Page",
@@ -65,11 +75,14 @@ function baseContext(
       url: site.siteUrl,
       lang: site.siteLanguage,
       year: new Date().getUTCFullYear(),
-      navigation: site.publicNavigation.map((n) => ({
-        label: n.label,
-        url: n.url,
-        active: n.url === "/" ? path === "/" : path === n.url || path.startsWith(`${n.url}/`),
-      })),
+      navigation: site.publicNavigation
+        .filter((n) => !moduleOff(req.modules, n.url))
+        .map((n) => ({
+          label: n.label,
+          url: n.url,
+          active: n.url === "/" ? path === "/" : path === n.url || path.startsWith(`${n.url}/`),
+        })),
+      modules: req.modules,
     },
     theme: { policy: site.themePolicy, default: site.defaultTheme },
     seo: { title: site.siteName, description: site.siteTagline, path, type: "website", ...seo },

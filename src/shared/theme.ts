@@ -81,6 +81,8 @@ export interface ThemeContext {
     lang: string;
     year: number;
     navigation: { label: string; url: string; active: boolean }[];
+    /** Enabled state per module, so templates can hide links to disabled features. */
+    modules: Record<string, boolean>;
   };
   theme: { policy: string; default: string };
   seo: {

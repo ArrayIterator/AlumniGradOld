@@ -56,6 +56,10 @@ describe("http pipeline", () => {
     expect(await res.text()).toContain("no such thing");
   });
 
+  test("answers favicon requests without a 404", async () => {
+    expect((await app.get("/favicon.ico")).status).toBe(204);
+  });
+
   test("rejects non-GET public requests", async () => {
     expect((await app.get("/", { method: "POST" })).status).toBe(405);
   });
@@ -206,7 +210,11 @@ describe("json-rpc", () => {
     expect((await app.get("/events")).status).toBe(200);
     await app.rpc("module.toggle", { key: "events", enabled: false }, admin);
     expect((await app.get("/events")).status).toBe(404);
+    expect(await (await app.get("/")).text()).not.toContain('href="/events"');
     await app.rpc("module.toggle", { key: "events", enabled: true }, admin);
+    const events = await (await app.get("/events")).text();
+    expect(events).toContain("No upcoming events yet");
+    expect(await (await app.get("/")).text()).toContain('href="/events"');
   });
 });
 
@@ -332,6 +340,7 @@ describe("articles and public rendering", () => {
     await app.rpc("setting.update", { patch: { maintenanceMode: true } }, admin);
     const visitor = await app.get("/");
     expect(visitor.status).toBe(503);
+    expect(await visitor.clone().text()).not.toContain("Expected back by");
     expect(visitor.headers.get("retry-after")).toBe("600");
     expect((await app.get("/", { headers: { cookie: admin.cookie } })).status).toBe(200);
     expect((await app.rpc("system.ping")).body.result.pong).toBe(true);
