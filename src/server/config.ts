@@ -50,6 +50,38 @@ export function stableBuildId(version: string, override?: string): string {
 }
 
 /**
+ * Resolves the database URL from the environment.
+ *
+ * Fallback order (first non-empty value wins):
+ *
+ * 1. `DATABASE_URL` — explicit, always wins. This is the only variable
+ *    the app documented before, and it keeps working everywhere.
+ * 2. `POSTGRES_URL_NON_POOLING` — the direct connection installed by the
+ *    official Vercel Supabase integration (port 5432, no PgBouncer).
+ *    A direct connection works for both migrations and runtime with
+ *    `Bun.SQL`, with no pooling-mode surprises.
+ * 3. `POSTGRES_URL` — the pooled connection installed by the same
+ *    integration. Usable at runtime; migrations should still run against
+ *    the direct URL (see `docs/deploy-vercel.md`).
+ * 4. Local default `sqlite://storage/alumnigrad.db`.
+ *
+ * `POSTGRES_PRISMA_URL` is deliberately **not** used: it is the
+ * Prisma-oriented form of the pooled URL, and its pooling mode cannot
+ * be verified from the integration's variable list alone — using it
+ * could silently pick a transaction-mode pooler that breaks migrations.
+ *
+ * @param env - environment to read from.
+ * @returns the first non-empty database URL, or the local SQLite default.
+ */
+export function resolveDatabaseUrl(env: Record<string, string | undefined>): string {
+  for (const key of ["DATABASE_URL", "POSTGRES_URL_NON_POOLING", "POSTGRES_URL"] as const) {
+    const value = env[key]?.trim();
+    if (value) return value;
+  }
+  return "sqlite://storage/alumnigrad.db";
+}
+
+/**
  * Builds the configuration from environment variables.
  * @throws when `APP_SECRET` is missing or shorter than 32 characters, in every
  *   mode except `test` (where a test-only secret is used so the suite needs no
@@ -63,7 +95,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (appSecret.length < 32) throw new Error("APP_SECRET must be set to at least 32 characters.");
   return {
     env: mode,
-    databaseUrl: env.DATABASE_URL ?? "sqlite://storage/alumnigrad.db",
+    databaseUrl: resolveDatabaseUrl(env),
     listen: parseListen(env.LISTEN ?? "3000"),
     appSecret,
     trustProxy:

@@ -51,7 +51,9 @@ export function assertVercelDatabase(
     throw new Error(
       "DATABASE_URL must be PostgreSQL on Vercel: a SQLite file lives on the ephemeral " +
         "function filesystem and is lost when the instance is recycled. Set DATABASE_URL to " +
-        "Vercel Postgres (or Neon/Supabase) and redeploy.",
+        "Vercel Postgres (or Neon/Supabase), or install the Vercel Supabase integration " +
+        "(it provides POSTGRES_URL_NON_POOLING / POSTGRES_URL, which the app reads when " +
+        "DATABASE_URL is unset), and redeploy.",
     );
   }
 }

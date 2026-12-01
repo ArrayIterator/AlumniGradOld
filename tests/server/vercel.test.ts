@@ -15,7 +15,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "../../src/server/config";
+import { loadConfig, resolveDatabaseUrl } from "../../src/server/config";
 import { assertVercelDatabase } from "../../src/server/vercel";
 
 /** `APP_SECRET` must be at least 32 characters in every mode. */
@@ -39,6 +39,71 @@ describe("vercel sqlite guard", () => {
   test("allows SQLite locally (no VERCEL marker)", () => {
     const config = loadConfig({ NODE_ENV: "test", APP_SECRET: TEST_SECRET });
     expect(() => assertVercelDatabase(config)).not.toThrow();
+  });
+});
+
+describe("database URL resolution (Vercel Supabase integration)", () => {
+  const PG_DIRECT = "postgres://user:pass@db.example.invalid:5432/alumnigrad";
+  const PG_POOLED = "postgres://user:pass@pooler.example.invalid:6543/alumnigrad";
+
+  test("DATABASE_URL wins over the integration vars", () => {
+    expect(
+      resolveDatabaseUrl({
+        DATABASE_URL: PG_DIRECT,
+        POSTGRES_URL_NON_POOLING: PG_POOLED,
+        POSTGRES_URL: PG_POOLED,
+      }),
+    ).toBe(PG_DIRECT);
+    expect(
+      loadConfig({
+        NODE_ENV: "test",
+        APP_SECRET: TEST_SECRET,
+        DATABASE_URL: PG_DIRECT,
+        POSTGRES_URL_NON_POOLING: PG_POOLED,
+      }).databaseUrl,
+    ).toBe(PG_DIRECT);
+  });
+
+  test("POSTGRES_URL_NON_POOLING is used when DATABASE_URL is unset", () => {
+    expect(resolveDatabaseUrl({ POSTGRES_URL_NON_POOLING: PG_DIRECT, POSTGRES_URL: PG_POOLED })).toBe(
+      PG_DIRECT,
+    );
+  });
+
+  test("POSTGRES_URL is used when it is the only integration var", () => {
+    expect(resolveDatabaseUrl({ POSTGRES_URL: PG_POOLED })).toBe(PG_POOLED);
+  });
+
+  test("no vars falls back to the local SQLite default", () => {
+    expect(resolveDatabaseUrl({})).toBe("sqlite://storage/alumnigrad.db");
+    expect(loadConfig({ NODE_ENV: "test", APP_SECRET: TEST_SECRET }).databaseUrl).toBe(
+      "sqlite://storage/alumnigrad.db",
+    );
+  });
+
+  test("empty values are ignored, not treated as a URL", () => {
+    expect(resolveDatabaseUrl({ DATABASE_URL: "  ", POSTGRES_URL: PG_POOLED })).toBe(PG_POOLED);
+  });
+
+  test("POSTGRES_PRISMA_URL alone does not resolve a database", () => {
+    // Deliberately unsupported: Prisma-oriented pooled URL, pooling mode unverified.
+    expect(resolveDatabaseUrl({ POSTGRES_PRISMA_URL: PG_POOLED })).toBe("sqlite://storage/alumnigrad.db");
+  });
+
+  test("guard still refuses SQLite on Vercel with no DB vars set", () => {
+    const config = loadConfig({ NODE_ENV: "test", APP_SECRET: TEST_SECRET });
+    expect(config.databaseUrl).toBe("sqlite://storage/alumnigrad.db");
+    expect(() => assertVercelDatabase(config, { VERCEL: "1" })).toThrow(/POSTGRES_URL_NON_POOLING/);
+  });
+
+  test("guard passes on Vercel when only the integration vars are set", () => {
+    const config = loadConfig({
+      NODE_ENV: "test",
+      APP_SECRET: TEST_SECRET,
+      POSTGRES_URL_NON_POOLING: PG_DIRECT,
+    });
+    expect(config.databaseUrl).toBe(PG_DIRECT);
+    expect(() => assertVercelDatabase(config, { VERCEL: "1" })).not.toThrow();
   });
 });
 

@@ -35,10 +35,16 @@ the first deploy:
 
 | Variable | Required | Value |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | `postgres://user:password@host:5432/dbname` (Supabase, Vercel Postgres or Neon; must accept connections from Vercel, TLS as the provider requires) |
+| `DATABASE_URL` | yes * | `postgres://user:password@host:5432/dbname` (Supabase, Vercel Postgres or Neon; must accept connections from Vercel, TLS as the provider requires) |
 | `APP_SECRET` | yes | Random secret, at least 32 characters. Signs ticket QR HMACs and signed attachment URLs — keep it stable across deploys or previously issued QR codes / signed URLs stop verifying. |
 | `NODE_ENV` | yes | `production` (Vercel sets this for the build; set it for the Function runtime too) |
 | `TRUST_PROXY` | yes | `1` — Vercel terminates TLS and forwards `X-Forwarded-For`; without it, rate limiting and audit IPs see the proxy address. |
+
+\* `DATABASE_URL` is **not needed when the Vercel Supabase integration is
+installed** — see [Supabase integration](#supabase-integration-recommended)
+below. The app then reads the integration's
+`POSTGRES_URL_NON_POOLING` (direct, preferred) or `POSTGRES_URL`
+(pooled). A manually set `DATABASE_URL` still overrides both.
 
 No other variable is needed. `LISTEN` is ignored on Vercel (the platform
 owns the endpoint); `THEMES_DIR` defaults to the bundled `themes/`
@@ -85,6 +91,55 @@ directory; `BUILD_ID` defaults to a hash of the package version.
 
    (`ADMIN_PASSWORD` env or an interactive prompt supplies the password.)
 
+## Supabase integration (recommended)
+
+Instead of setting `DATABASE_URL` by hand, install the official
+**Supabase integration** from the Vercel Marketplace (Vercel dashboard →
+your project → Integrations → Supabase) and connect it to your Supabase
+project. It auto-installs these environment variables into the Vercel
+project:
+
+- `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`,
+  `POSTGRES_USER`, `POSTGRES_HOST`, `POSTGRES_PASSWORD`,
+  `POSTGRES_DATABASE`
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+  (plus the `NEXT_PUBLIC_SUPABASE_*` copies)
+
+**No manual `DATABASE_URL` is needed after that.** The app resolves its
+database URL in this order (`resolveDatabaseUrl` in
+`src/server/config.ts`):
+
+1. `DATABASE_URL` — explicit, always wins (set it only if you want to
+   override the integration).
+2. `POSTGRES_URL_NON_POOLING` — the integration's direct connection
+   (port `5432`, no PgBouncer). Preferred: it works identically for
+   migrations and for runtime with `Bun.SQL`.
+3. `POSTGRES_URL` — the integration's pooled connection. Usable at
+   runtime; do not run migrations against it.
+4. Local default `sqlite://storage/alumnigrad.db` — which the Vercel
+   guard (`assertVercelDatabase`) refuses, so a deployment with none of
+   the variables set fails fast with a message naming the missing
+   variables instead of booting on ephemeral SQLite.
+
+`POSTGRES_PRISMA_URL` is deliberately **not** read: it is the
+Prisma-oriented form of the pooled URL and its pooling mode cannot be
+verified from the integration's variable list, so using it could
+silently pick a transaction-mode pooler that breaks migrations.
+
+For migrations, run them locally against the **direct** URL — the value
+of `POSTGRES_URL_NON_POOLING` from the Vercel project settings (or the
+Supabase dashboard's direct connection string):
+
+```sh
+DATABASE_URL='<value of POSTGRES_URL_NON_POOLING>' \
+  bun src/server/main.ts migrate
+```
+
+The `SUPABASE_*` keys are **not used by the app** — only the
+`POSTGRES_*` connection variables are. Only Supabase Postgres is used;
+Supabase Auth, Storage and Realtime are not (see the scope note under
+[Supabase](#supabase) below).
+
 ## Database import
 
 ### Supabase
@@ -93,7 +148,9 @@ Supabase works as the Postgres database for this deployment — it **is**
 Postgres, and the app already detects a `postgres://` `DATABASE_URL`
 (`dialectOf` in `src/server/db/index.ts`) and talks to it with `Bun.SQL`.
 It is the recommended option when you do not want to manage a database
-server: create a Supabase project, then set `DATABASE_URL` to its
+server. If you are not using the
+[Supabase integration](#supabase-integration-recommended) above, create a
+Supabase project, then set `DATABASE_URL` to its
 connection string (Project Settings → Database → Connection string, URI
 format, e.g. `postgres://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`).
 
@@ -254,8 +311,11 @@ TZ=UTC bun test --test-name-pattern "formats long and short tokens"
 bun server.ts   # serves the app exactly as Vercel does, on LISTEN (default 3000)
 ```
 
-`tests/server/vercel.test.ts` covers the SQLite guard, the `vercel.json`
-shape, and a live subprocess smoke test of `server.ts` (`/healthz` 200,
+`tests/server/vercel.test.ts` covers the SQLite guard, the database URL
+resolution from the Vercel Supabase integration variables
+(`DATABASE_URL` → `POSTGRES_URL_NON_POOLING` → `POSTGRES_URL` → local
+SQLite default), the `vercel.json` shape, and a live subprocess smoke
+test of `server.ts` (`/healthz` 200,
 `/` 308 to the canonical `site_url`, and the guard refusing SQLite
 under `VERCEL=1`). A real `vercel deploy` was **not** run here (no
 Vercel account / login in this environment) — that remains the operator
