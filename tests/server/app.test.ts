@@ -155,6 +155,37 @@ describe("json-rpc", () => {
     expect((await app.rpc("user.list", {}, author)).body.error?.message).toBe("Missing grant: user:read");
   });
 
+  test("admins cannot grant superadmin under another spelling", async () => {
+    await app.userId("boss", ["admin"]);
+    const boss = await app.login("users", "boss");
+    for (const role of ["SuperAdmin", " superadmin"]) {
+      const res = await app.rpc(
+        "user.create",
+        {
+          email: `x${role.length}@nit.ac.id`,
+          username: `x${role.length}x`,
+          displayName: "X",
+          password: PASSWORD,
+          roles: [role],
+        },
+        boss,
+      );
+      expect(res.body.error?.code).toBe(RPC_ERRORS.forbidden);
+    }
+  });
+
+  test("passwords with surrounding spaces still sign in", async () => {
+    const password = ` ${PASSWORD} `;
+    const created = await app.rpc(
+      "user.create",
+      { email: "space@nit.ac.id", username: "spacey", displayName: "S", password },
+      admin,
+    );
+    expect(created.body.error).toBeUndefined();
+    const ok = await app.rpc("auth.login", { scope: "users", login: "spacey", password });
+    expect(ok.body.result?.csrfToken).toBeString();
+  });
+
   test("high-risk settings need explicit confirmation and every change is audited", async () => {
     const first = await app.rpc("setting.update", { patch: { hostMode: "allow_any" } }, admin);
     expect(first.body.error?.code).toBe(RPC_ERRORS.confirmationRequired);
@@ -247,6 +278,36 @@ describe("articles and public rendering", () => {
       admin,
     );
     expect((await app.get("/announcements/soon")).status).toBe(404);
+    const undated = await app.rpc(
+      "article.save",
+      { type: "announcement", title: "Never", slug: "never", body: "x", status: "scheduled" },
+      admin,
+    );
+    expect(undated.body.error?.code).toBe(RPC_ERRORS.invalidParams);
+  });
+
+  test("honors saved canonical URLs, links categories and caps body size", async () => {
+    await app.rpc(
+      "article.save",
+      {
+        type: "post",
+        title: "Mirror",
+        slug: "mirror",
+        body: "<p>x</p>",
+        status: "published",
+        canonicalUrl: "https://news.example.org/mirror",
+      },
+      admin,
+    );
+    const html = await (await app.get("/post/mirror")).text();
+    expect(html).toContain('<link rel="canonical" href="https://news.example.org/mirror">');
+    expect(html).toContain('href="/archive/stories"');
+    const big = await app.rpc(
+      "article.save",
+      { type: "post", title: "Big", slug: "big", body: `<p>${"é".repeat(40_000)}</p>` },
+      admin,
+    );
+    expect(big.body.error?.code).toBe(RPC_ERRORS.invalidParams);
   });
 
   test("maintenance mode returns 503 to visitors but not to signed-in users", async () => {

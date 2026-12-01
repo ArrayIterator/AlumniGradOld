@@ -110,6 +110,20 @@ describe("rate limiter", () => {
     expect(limiter.hit("k", 2, 1000).allowed).toBe(true);
   });
 
+  test("short windows do not sweep buckets of longer windows", () => {
+    let now = 0;
+    const limiter = new MemoryRateLimiter(() => now);
+    limiter.hit("login", 1, 15 * 60_000);
+    now = 2 * 60_000;
+    limiter.hit("rpc", 100, 60_000);
+    expect(limiter.hit("login", 1, 15 * 60_000).allowed).toBe(false);
+  });
+
+  test("uses the proxy-appended X-Forwarded-For hop", () => {
+    const req = new Request("http://x/", { headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4" } });
+    expect(clientIp(req, "10.0.0.1", true)).toBe("1.2.3.4");
+  });
+
   test("ignores proxy headers unless the proxy is trusted", () => {
     const req = new Request("http://x/", {
       headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1", "cf-connecting-ip": "5.6.7.8" },

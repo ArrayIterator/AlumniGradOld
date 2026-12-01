@@ -83,7 +83,14 @@ export interface ThemeContext {
     navigation: { label: string; url: string; active: boolean }[];
   };
   theme: { policy: string; default: string };
-  seo: { title: string; description: string; path: string; type: string; noindex?: boolean; canonical?: string };
+  seo: {
+    title: string;
+    description: string;
+    path: string;
+    type: string;
+    noindex?: boolean;
+    canonical?: string;
+  };
   /** Per-response CSP nonce applied to inline scripts emitted by `seo_head`. */
   csp_nonce?: string;
   template?: string;
