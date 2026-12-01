@@ -1,5 +1,6 @@
 /** Article storage shared by the RPC layer and public rendering. Bodies are sanitized on save. */
 import { type Db, fromDbTime, likeEscape, newId, toDbTime, toNumber } from "../db";
+import { RPC_ERRORS, RpcError } from "../rpc/core";
 import { sanitizeHtml } from "./sanitize";
 
 /** Article kinds. */
@@ -144,6 +145,9 @@ export async function slugTaken(
   return rows.length > 0;
 }
 
+/** Largest stored body; MySQL `TEXT` holds 65,535 bytes. */
+export const ARTICLE_BODY_MAX_BYTES = 65_535;
+
 /**
  * Inserts or updates an article. Publishing without a date stamps the current time.
  * @returns the stored article.
@@ -155,6 +159,8 @@ export async function saveArticle(
   authorId: string,
 ): Promise<Article> {
   const body = await sanitizeHtml(input.body);
+  if (Buffer.byteLength(body) > ARTICLE_BODY_MAX_BYTES)
+    throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: body exceeds 64 KiB", { field: "body" });
   const now = new Date();
   const publishedAt =
     input.publishedAt !== null
