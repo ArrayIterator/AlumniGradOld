@@ -56,18 +56,25 @@ export async function openDatabase(url: string): Promise<Db> {
 }
 
 /**
- * Formats a date as the portable UTC `YYYY-MM-DD HH:MM:SS.sss` literal accepted by all three
- * engines. Milliseconds are preserved so ISO 8601 UTC round-trips (`…T…:ss.sssZ`) do not
- * lose precision when written through the database.
- * @param date - instant to format (interpreted as UTC).
- * @returns the UTC literal, for example `2026-12-01 08:30:00.123`.
+ * Formats a date as the portable UTC `YYYY-MM-DD HH:MM:SS` literal accepted by all three
+ * engines. Whole seconds only, deliberately: the migrations declare plain `TIMESTAMP`,
+ * which is `TIMESTAMP(0)` on MySQL, and MySQL *rounds* a fractional-seconds value into a
+ * `TIMESTAMP(0)` column (for example `10:02:15.789` is stored as `10:02:16`, silently and
+ * without warning). A value rounded up by one second then fails an immediate
+ * `published_at <= now` comparison, so a just-published article is invisible on MySQL
+ * whenever the save instant's millisecond fraction is >= 500, while PostgreSQL and
+ * SQLite preserve the fraction and always pass. Truncating here (never rounding up)
+ * keeps stored timestamps identical on every engine.
+ * @param date - instant to format (interpreted as UTC; the sub-second part is dropped).
+ * @returns the UTC literal, for example `2026-12-01 08:30:00`.
  */
-export const toDbTime = (date: Date): string => date.toISOString().slice(0, 23).replace("T", " ");
+export const toDbTime = (date: Date): string => date.toISOString().slice(0, 19).replace("T", " ");
 
 /**
  * Normalizes a TIMESTAMP column (a `Date` on PostgreSQL/MySQL, a UTC string on SQLite) to ISO-8601.
- * Accepts both the millisecond DB literal `YYYY-MM-DD HH:MM:SS.sss` written by {@link toDbTime}
- * and ISO 8601 strings, with or without fractional seconds.
+ * Accepts the whole-second DB literal `YYYY-MM-DD HH:MM:SS` written by {@link toDbTime} as well
+ * as ISO 8601 strings, with or without fractional seconds (fractional literals still occur in
+ * rows written before `toDbTime` dropped milliseconds, and on read from PostgreSQL).
  * @param value - raw column value.
  * @returns ISO 8601 UTC string with milliseconds, or `null` for SQL NULL.
  */

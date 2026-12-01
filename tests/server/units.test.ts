@@ -1,18 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { createUser } from "../../src/server/accounts";
 import { redact } from "../../src/server/audit";
 import { hashPassword, needsRehash, validatePassword, verifyPassword } from "../../src/server/auth/password";
 import { hasGrant, SYSTEM_ROLES } from "../../src/server/auth/rbac";
 import { loadConfig, parseListen } from "../../src/server/config";
+import { listPublic, saveArticle } from "../../src/server/content/articles";
 import { isSafeUrl, sanitizeHtml } from "../../src/server/content/sanitize";
 import { dialectOf, fromDbTime, likeEscape, toDbTime } from "../../src/server/db";
 import { splitStatements } from "../../src/server/db/migrate";
 import { clientIp, MemoryRateLimiter } from "../../src/server/security/rate-limit";
+import { SettingsStore } from "../../src/server/settings-store";
 import {
   DEFAULT_SETTINGS,
   settingsRisks,
   validateSettingsPatch,
   validateSiteUrl,
 } from "../../src/shared/settings";
+import { freshDb } from "./helpers";
 
 describe("config", () => {
   test("parses TCP and unix socket listeners", () => {
@@ -41,14 +45,66 @@ describe("database helpers", () => {
     expect(() => dialectOf("mssql://u@h/db")).toThrow();
   });
 
-  test("round-trips UTC timestamps with milliseconds preserved", () => {
+  test("round-trips UTC timestamps as whole seconds (MySQL TIMESTAMP(0) rounds fractions)", () => {
     const d = new Date("2026-03-04T05:06:07Z");
-    expect(toDbTime(d)).toBe("2026-03-04 05:06:07.000");
-    expect(toDbTime(new Date("2026-03-04T05:06:07.123Z"))).toBe("2026-03-04 05:06:07.123");
+    expect(toDbTime(d)).toBe("2026-03-04 05:06:07");
+    // Milliseconds are dropped, never rounded up: MySQL would round 07.789 into 08,
+    // which made a just-published article invisible to `published_at <= now`.
+    expect(toDbTime(new Date("2026-03-04T05:06:07.789Z"))).toBe("2026-03-04 05:06:07");
+    expect(toDbTime(new Date("2026-03-04T05:06:07.123Z"))).toBe("2026-03-04 05:06:07");
     expect(fromDbTime("2026-03-04 05:06:07")).toBe("2026-03-04T05:06:07.000Z");
+    // Fractional literals from older rows (and PostgreSQL reads) still parse.
     expect(fromDbTime("2026-03-04 05:06:07.123")).toBe("2026-03-04T05:06:07.123Z");
     expect(fromDbTime(d)).toBe(d.toISOString());
     expect(fromDbTime(null)).toBeNull();
+  });
+
+  test("a just-published article is visible immediately, even with ms >= 500", async () => {
+    // Regression test for the MySQL portability failure: with milliseconds in
+    // `published_at`, MySQL rounded 10:02:15.789 up to 10:02:16, so the article
+    // failed `published_at <= now` and `listPublic` returned 0 — about half of
+    // CI runs. The stored value must carry no fractional part on any engine.
+    const db = await freshDb();
+    try {
+      const site = await new SettingsStore(db).update({ siteName: "Units" }, null);
+      const authorId = await createUser(
+        db,
+        {
+          email: "u@x.test",
+          username: "u",
+          displayName: "U",
+          password: "unit test password",
+          status: "active",
+          roles: ["superadmin"],
+        },
+        site,
+      );
+      const now = new Date();
+      now.setMilliseconds(789);
+      const saved = await saveArticle(
+        db,
+        null,
+        {
+          type: "post",
+          title: "Rounding proof",
+          slug: "rounding-proof",
+          excerpt: null,
+          body: "<p>ok</p>",
+          status: "published",
+          seoTitle: null,
+          seoDescription: null,
+          canonicalUrl: null,
+          noindex: false,
+          publishedAt: now.toISOString(),
+        },
+        authorId,
+      );
+      const [raw] = await db.sql`SELECT published_at AS p FROM articles WHERE id = ${saved.id}`;
+      expect(fromDbTime((raw as Record<string, unknown>).p)).toMatch(/\.000Z$/);
+      expect((await listPublic(db, "post", 10)).total).toBe(1);
+    } finally {
+      await db.close();
+    }
   });
 
   test("escapes LIKE wildcards", () => expect(likeEscape("50%_off!")).toBe("50!%!_off!!"));
