@@ -47,6 +47,9 @@ export async function describeAccount(ctx: RpcContext, scope: SessionScope, owne
     if (!u) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
     return {
       id: u.id,
+      scope,
+      // The username is the canonical login identifier for staff; members sign in by email.
+      login: u.username,
       email: u.email,
       username: u.username,
       displayName: u.display_name,
@@ -62,6 +65,8 @@ export async function describeAccount(ctx: RpcContext, scope: SessionScope, owne
   if (!m) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
   return {
     id: m.id,
+    scope,
+    login: m.email,
     email: m.email,
     displayName: m.display_name,
     organization: m.organization,

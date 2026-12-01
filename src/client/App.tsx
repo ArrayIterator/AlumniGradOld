@@ -10,7 +10,10 @@
  */
 import { useEffect, useState } from "react";
 import { localeFlag } from "../shared/i18n";
+import { LoginForm } from "./components/LoginForm";
+import { signOut } from "./lib/auth";
 import { formatDateTime } from "./lib/format";
+import { translate } from "./lib/i18n";
 import { loadSession } from "./lib/rpc";
 import { useClientStore } from "./lib/store";
 import type { ClientBootstrap } from "./types.d";
@@ -62,6 +65,11 @@ export function resolveClientRoute(
   if (pathname === "/portal" || pathname.startsWith("/portal/")) {
     return { area: "portal", rel: pathname.slice("/portal".length) || "/" };
   }
+  // Staff sign-in lives at `/login`, outside the panel slug: it belongs to
+  // the panel area so it signs in with the `users` scope.
+  if (pathname === "/login") {
+    return { area: "panel", rel: "/login" };
+  }
   const base = `/${panelSlug}`;
   if (pathname === base || pathname.startsWith(`${base}/`)) {
     return { area: "panel", rel: pathname.slice(base.length) || "/" };
@@ -69,16 +77,48 @@ export function resolveClientRoute(
   return { area: "public", rel: pathname };
 }
 
-/** Production panel + portal client. */
-export function App({ bootstrap }: { bootstrap: ClientBootstrap }) {
+/** Props for {@link AuthGate}. */
+export interface AuthGateProps {
+  /** Area the visitor tried to open (`portal` for members, `panel` for staff). */
+  area: "portal" | "panel";
+  /** Dynamic panel base path, e.g. `dashboard`. */
+  panelSlug: string;
+}
+
+/**
+ * Unauthenticated gate: the sign-in form itself, scoped to the area. An
+ * anonymous visitor on a sign-in page sees the form, never a link back to
+ * the page they are already on.
+ */
+export function AuthGate({ area, panelSlug }: AuthGateProps) {
+  const scope = area === "portal" ? "members" : "users";
+  const homeHref = area === "portal" ? "/portal" : `/${panelSlug}`;
+  return <LoginForm scope={scope} homeHref={homeHref} />;
+}
+
+/**
+ * Production panel + portal client.
+ * @param bootstrap - server-injected panel slug, scope, locale/timezone defaults and site name.
+ * @param initialPathname - path to route for (tests only); defaults to the browser location.
+ */
+export function App({
+  bootstrap,
+  initialPathname,
+}: {
+  bootstrap: ClientBootstrap;
+  initialPathname?: string;
+}) {
   const account = useClientStore((s) => s.account);
+  const csrfToken = useClientStore((s) => s.csrfToken);
   const ready = useClientStore((s) => s.ready);
   const settings = useClientStore((s) => s.settings);
   const locale = useClientStore((s) => s.locale);
   const setLocale = useClientStore((s) => s.setLocale);
   const setSession = useClientStore((s) => s.setSession);
   // `window` is absent during server-side rendering of the shell.
-  const [pathname] = useState(() => (typeof window === "undefined" ? "/" : window.location.pathname));
+  const [pathname] = useState(
+    () => initialPathname ?? (typeof window === "undefined" ? "/" : window.location.pathname),
+  );
   const route = resolveClientRoute(pathname, bootstrap.panelSlug);
   const sections = route.area === "portal" ? PORTAL_SECTIONS : PANEL_SECTIONS;
 
@@ -106,17 +146,22 @@ export function App({ bootstrap }: { bootstrap: ClientBootstrap }) {
     );
   }
   if (account === null) {
-    const signIn = route.area === "portal" ? "/portal/login" : "/login";
-    return (
-      <main>
-        <h1>Sign in required</h1>
-        <p>
-          This area needs a {route.area === "portal" ? "member" : "staff"} session.{" "}
-          <a href={signIn}>Sign in</a>
-        </p>
-      </main>
-    );
+    return <AuthGate area={route.area === "portal" ? "portal" : "panel"} panelSlug={bootstrap.panelSlug} />;
   }
+
+  /** Revokes the session server-side, clears it locally, and returns to the area sign-in page. */
+  const onSignOut = async (): Promise<void> => {
+    if (account === null || csrfToken === null) return;
+    try {
+      await signOut(account.scope, csrfToken);
+    } catch {
+      // The session may already be gone server-side; still clear it locally.
+    }
+    setSession(null, null);
+    if (typeof window !== "undefined") {
+      window.location.assign(route.area === "portal" ? "/portal/login" : "/login");
+    }
+  };
   return (
     <div>
       <header>
@@ -125,6 +170,9 @@ export function App({ bootstrap }: { bootstrap: ClientBootstrap }) {
           {account.displayName} ·{" "}
           {formatDateTime(new Date().toISOString(), { defaultTimezone: locale.timezone })}
         </span>
+        <button type="button" onClick={() => void onSignOut()}>
+          {translate(locale.locale, "Sign out")}
+        </button>
         <nav aria-label="Language">
           {CLIENT_LOCALES.map((code) => (
             <button

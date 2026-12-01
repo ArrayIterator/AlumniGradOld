@@ -239,6 +239,9 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
         );
       }
       if (
+        // `/login` is the staff sign-in page (scope `users`); `/portal/login`
+        // is its member counterpart (scope `members`, matched below).
+        url.pathname === "/login" ||
         url.pathname === "/portal" ||
         url.pathname.startsWith("/portal/") ||
         url.pathname === `/${site.panelSlug}` ||
