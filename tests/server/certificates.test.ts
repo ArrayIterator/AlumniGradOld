@@ -1,8 +1,13 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { createMember } from "../../src/server/accounts";
 import { createApp } from "../../src/server/app";
 import { loadConfig } from "../../src/server/config";
+import { issueCertificate, persistCertificatePdf } from "../../src/server/content/certificates";
 import {
   loadModuleTranslator,
   MODULE_TRANSLATION_KEYS,
@@ -16,6 +21,7 @@ import { supportMethods } from "../../src/server/rpc/methods/support";
 import { registry } from "../../src/server/rpc/registry";
 import { MemoryRateLimiter } from "../../src/server/security/rate-limit";
 import { SettingsStore } from "../../src/server/settings-store";
+import { defaultUploadsRoot } from "../../src/server/upload/http";
 import { freshDb, PASSWORD } from "./helpers";
 
 const SITE = "https://alumni.nit.ac.id";
@@ -222,6 +228,116 @@ describe("certificates", () => {
     );
     expect(body.error?.code).toBe(RPC_ERRORS.notFound);
     expect(body.error?.message).toBe("CUSTOM EN OVERRIDE");
+  });
+});
+
+describe("certificate PDF persistence", () => {
+  /** Absolute path of a persisted PDF under the test app's uploads root. */
+  const diskPath = (pdfUrl: string): string =>
+    join(process.cwd(), defaultUploadsRoot(app.config.databaseUrl), pdfUrl.slice("/attachments/".length));
+
+  test("issue persists the PDF to media and links it from the certificate", async () => {
+    const freshTicket = await seedTicket(memberId, "TKT-PERSIST-1");
+    const { body } = await app.rpc("certificate.issue", { ticketId: freshTicket, templateId }, admin);
+    expect(body.error).toBeUndefined();
+    const cert = body.result as Loose;
+    expect(cert.fileMediaId as string).toMatch(/^[0-9a-f-]{36}$/);
+    expect(cert.pdfUrl as string).toMatch(
+      /^\/attachments\/priv\/\d{4}\/\d{2}\/\d{2}\/documents\/[0-9a-f-]{36}\.pdf$/,
+    );
+    const rows = await app.db.sql`SELECT * FROM media WHERE id = ${cert.fileMediaId as string}`;
+    const media = rows[0] as Loose;
+    expect(media).toBeDefined();
+    expect(media.mime_type).toBe("application/pdf");
+    expect(media.media_type).toBe("documents");
+    expect(media.upload_context).toBe("certificate");
+    expect(Number(media.is_public)).toBe(0);
+    expect(Number(media.byte_size)).toBe(cert.pdfBytes as number);
+    const pdf = Buffer.from(cert.pdfBase64 as string, "base64");
+    expect(media.sha256).toBe(createHash("sha256").update(pdf).digest("hex"));
+    expect(String(media.original_name)).toBe(`${String(cert.certNumber).replaceAll("/", "-")}.pdf`);
+    expect(String(media.uploaded_by)).toBeTruthy();
+    // The bytes on disk are exactly the bytes returned to the caller.
+    expect(Buffer.from(await readFile(diskPath(cert.pdfUrl as string)))).toEqual(pdf);
+    // certificate.get exposes the same link.
+    const fetched = await app.rpc("certificate.get", { id: cert.id as string }, admin);
+    expect(fetched.body.result).toMatchObject({
+      fileMediaId: cert.fileMediaId,
+      pdfUrl: cert.pdfUrl,
+    });
+    await rm(diskPath(cert.pdfUrl as string), { force: true });
+  });
+
+  test("a private certificate PDF needs a signed key, then serves the stored bytes", async () => {
+    const freshTicket = await seedTicket(memberId, "TKT-PERSIST-2");
+    const { body } = await app.rpc("certificate.issue", { ticketId: freshTicket, templateId }, admin);
+    const cert = body.result as Loose;
+    const pdf = Buffer.from(cert.pdfBase64 as string, "base64");
+    const anon = await app.fetch(new Request(`${SITE}${cert.pdfUrl as string}`));
+    expect(anon.status).toBe(403);
+    const signed = await app.rpc("media.sign", { id: cert.fileMediaId as string }, admin);
+    expect(signed.body.error).toBeUndefined();
+    const served = await app.fetch(new Request(`${SITE}${(signed.body.result as Loose).url as string}`));
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("application/pdf");
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(pdf);
+    await rm(diskPath(cert.pdfUrl as string), { force: true });
+  });
+
+  test("re-persisting the same certificate returns the same media row, no duplicate", async () => {
+    const freshTicket = await seedTicket(memberId, "TKT-PERSIST-3");
+    const { body } = await app.rpc("certificate.issue", { ticketId: freshTicket, templateId }, admin);
+    const cert = body.result as Loose;
+    const before = await app.db.sql`SELECT COUNT(*) AS n FROM media WHERE upload_context = 'certificate'`;
+    const scratch = await mkdtemp(join(tmpdir(), "alumnigrad-cert-"));
+    try {
+      const again = await persistCertificatePdf(app.db, scratch, {
+        certificateId: cert.id as string,
+        certNumber: cert.certNumber as string,
+        pdf: Buffer.from("%PDF-1.4 fake second render", "utf8"),
+        uploaderId: null,
+      });
+      expect(again.mediaId).toBe(cert.fileMediaId as string);
+      expect(again.storagePath).toBe((cert.pdfUrl as string).slice("/attachments/".length));
+      const after = await app.db.sql`SELECT COUNT(*) AS n FROM media WHERE upload_context = 'certificate'`;
+      expect(Number((after[0] as Loose).n)).toBe(Number((before[0] as Loose).n));
+      // The second render's bytes were never written anywhere.
+      await expect(readFile(join(scratch, again.storagePath))).rejects.toThrow();
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+      await rm(diskPath(cert.pdfUrl as string), { force: true });
+    }
+  });
+
+  test("a failed PDF persist leaves no certificate and no media row, and the ticket can retry", async () => {
+    const freshTicket = await seedTicket(memberId, "TKT-PERSIST-4");
+    const dir = await mkdtemp(join(tmpdir(), "alumnigrad-cert-"));
+    const blocker = join(dir, "not-a-dir");
+    await writeFile(blocker, "x");
+    try {
+      const before = await app.db.sql`SELECT COUNT(*) AS n FROM media`;
+      await expect(
+        issueCertificate(
+          app.db,
+          app.config.appSecret,
+          { ticketId: freshTicket, templateId, participantName: null },
+          SITE,
+          undefined,
+          { uploadsRoot: blocker, uploaderId: null },
+        ),
+      ).rejects.toThrow();
+      const certs = await app.db.sql`SELECT id FROM certificates WHERE ticket_id = ${freshTicket}`;
+      expect(certs.length).toBe(0);
+      const afterFail = await app.db.sql`SELECT COUNT(*) AS n FROM media`;
+      expect(Number((afterFail[0] as Loose).n)).toBe(Number((before[0] as Loose).n));
+      // The failed attempt did not block the ticket: issuing again succeeds and persists.
+      const { body } = await app.rpc("certificate.issue", { ticketId: freshTicket, templateId }, admin);
+      expect(body.error).toBeUndefined();
+      expect((body.result as Loose).fileMediaId).toBeTruthy();
+      await rm(diskPath((body.result as Loose).pdfUrl as string), { force: true });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

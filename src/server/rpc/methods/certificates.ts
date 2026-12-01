@@ -4,9 +4,13 @@
  * Certificates are issued from valid QR tickets against a
  * `certificate_templates` canvas layout; the PDF is rendered server-side with
  * `pdf-lib` (A4 landscape, embedded Helvetica, a real QR code of the
- * verification URL — never a placeholder). Verification is public and
- * recomputes the HMAC-SHA256 over the stored row with the server `appSecret`
- * when a signature is supplied, so a forged number or tampered row fails.
+ * verification URL — never a placeholder) and persisted to `media`
+ * (`priv/YYYY/MM/DD/documents/<uuidv7>.pdf`, linked via
+ * `certificates.file_media_id`); private PDFs are served only through the
+ * existing `/attachments/*` signed-URL path (`media.sign` mints the `?key=`).
+ * Verification is public and recomputes the HMAC-SHA256 over the stored row
+ * with the server `appSecret` when a signature is supplied, so a forged number
+ * or tampered row fails.
  *
  * Security invariants: only staff with `certificate:read` / `certificate:create`
  * can list, fetch or issue; `certificate.verify` is public but reveals nothing
@@ -21,6 +25,7 @@ import {
   verifyCertificate,
 } from "../../content/certificates";
 import { callerLocale, loadModuleTranslator, msg } from "../../content/i18n";
+import { defaultUploadsRoot } from "../../upload/http";
 import { method, RPC_ERRORS, RpcError, type RpcRegistry } from "../core";
 import { int, optStr, str } from "../params";
 
@@ -82,6 +87,10 @@ export const certificateMethods: RpcRegistry = {
         },
         ctx.site.siteUrl,
         t,
+        {
+          uploadsRoot: defaultUploadsRoot(ctx.config.databaseUrl),
+          uploaderId: ctx.session?.ownerId ?? null,
+        },
       );
       await audit(ctx.db, {
         actorUserId: ctx.session?.ownerId ?? null,

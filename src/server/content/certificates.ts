@@ -8,17 +8,30 @@
  * an HMAC-SHA256 over the stored row with the server `appSecret` and compares it
  * against a caller-supplied signature when one is present.
  *
+ * Issued PDFs are persisted, not just returned: {@link persistCertificatePdf}
+ * writes the PDF to `storage/uploads/priv/YYYY/MM/DD/documents/<uuidv7>.pdf`
+ * (SKILL §5 layout, `media_type` `documents`, `upload_context` `certificate`),
+ * inserts a `media` row, and links it from `certificates.file_media_id`
+ * (a column that already existed in migration 0001 but was never written).
+ * Private certificates are served only through the existing `/attachments/*`
+ * signed-URL path (`media.sign` mints the `?key=`); nothing here serves files.
+ *
  * Security invariants: template layouts are validated before any render (unknown
  * `{{…}}` keys and out-of-range coordinates are rejected); a certificate can never
  * be issued twice for the same ticket; verification never reveals whether a
  * forged number exists beyond `valid: false`.
  */
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { toBuffer as qrToBuffer } from "qrcode";
 import type { Translator } from "../../shared/theme";
-import { type Db, fromDbTime, newId, toDbTime, toNumber } from "../db";
+import type { Db } from "../db";
+import { fromDbTime, newId, toDbTime, toNumber } from "../db";
+import { attachmentUrl } from "../media/attachments";
 import { RPC_ERRORS, RpcError } from "../rpc/core";
+import { finalStoragePath } from "../upload/chunked";
 import { msg } from "./i18n";
 
 /** Template field keys the canvas editor may place. */
@@ -71,6 +84,10 @@ export interface Certificate {
   revokedAt: string | null;
   /** HMAC-SHA256 over the stored row (recomputed, never persisted). */
   signature: string;
+  /** `media` row holding the persisted PDF, or `null` for certificates issued before persistence. */
+  fileMediaId: string | null;
+  /** `/attachments/…` URL of the persisted PDF (unsigned — use `media.sign` for private files), or `null` when no PDF is stored. */
+  pdfUrl: string | null;
 }
 
 /** Values substituted into a template canvas. */
@@ -336,12 +353,15 @@ export async function generateCertificatePdf(
   return doc.save();
 }
 
-const certSelect = (db: Db) => db.sql`SELECT c.*, t.name AS template_name, e.title AS event_title
+const certSelect = (db: Db) => db.sql`SELECT c.*, t.name AS template_name, e.title AS event_title,
+    m.storage_path AS file_storage_path
   FROM certificates c JOIN certificate_templates t ON t.id = c.template_id
-  LEFT JOIN events e ON e.id = c.event_id`;
+  LEFT JOIN events e ON e.id = c.event_id
+  LEFT JOIN media m ON m.id = c.file_media_id`;
 
 function toCertificate(r: Record<string, unknown>, secret: string): Certificate {
   const issuedAt = fromDbTime(r.issued_at);
+  const fileStoragePath = (r.file_storage_path as string | null) ?? null;
   return {
     id: String(r.id),
     certNumber: String(r.cert_number),
@@ -362,6 +382,8 @@ function toCertificate(r: Record<string, unknown>, secret: string): Certificate 
       (r.event_id as string | null) ?? null,
       issuedAt,
     ),
+    fileMediaId: (r.file_media_id as string | null) ?? null,
+    pdfUrl: fileStoragePath === null ? null : attachmentUrl(fileStoragePath),
   };
 }
 
@@ -447,11 +469,88 @@ export interface IssueCertificateInput {
   participantName: string | null;
 }
 
+/** A PDF persisted to `media` for a certificate. */
+export interface PersistedCertificatePdf {
+  /** `media` row id (also the `certificates.file_media_id` value). */
+  mediaId: string;
+  /** SKILL §5 storage path, e.g. `priv/2026/12/01/documents/<uuidv7>.pdf`. */
+  storagePath: string;
+  /** PDF byte size. */
+  byteSize: number;
+  /** Lowercase hex SHA-256 of the exact bytes written. */
+  sha256: string;
+}
+
+/**
+ * Persists a certificate PDF to disk and the `media` table, and links it from
+ * `certificates.file_media_id`. The PDF is private (`is_public = 0`, served only
+ * via `/attachments/*` with a signed `?key=`), `media_type` is `documents` and
+ * `upload_context` is `certificate`, per SKILL §5.
+ *
+ * Idempotent: when the certificate already links a media row, that row is
+ * returned unchanged and no second file or row is written, so a retry or a
+ * re-issue path can never orphan or duplicate the PDF.
+ * @param uploadsRoot - absolute `storage/uploads` directory.
+ * @param uploaderId - staff user id recorded as `media.uploaded_by`, or `null`.
+ * @returns the persisted media identity.
+ * @throws when the file cannot be written or either database write fails; on
+ * failure any file or row this call created is removed, so no orphan is left.
+ */
+export async function persistCertificatePdf(
+  db: Db,
+  uploadsRoot: string,
+  input: { certificateId: string; certNumber: string; pdf: Uint8Array; uploaderId: string | null },
+): Promise<PersistedCertificatePdf> {
+  const existing = await db.sql`SELECT c.file_media_id AS file_media_id, m.storage_path AS storage_path,
+      m.byte_size AS byte_size, m.sha256 AS sha256
+    FROM certificates c LEFT JOIN media m ON m.id = c.file_media_id WHERE c.id = ${input.certificateId}`;
+  const existingRow = existing[0] as Record<string, unknown> | undefined;
+  if (!existingRow) throw new Error("Certificate not found for PDF persistence");
+  if (typeof existingRow.file_media_id === "string") {
+    return {
+      mediaId: existingRow.file_media_id,
+      storagePath: String(existingRow.storage_path),
+      byteSize: Number(existingRow.byte_size),
+      sha256: String(existingRow.sha256),
+    };
+  }
+  const mediaId = newId();
+  const now = new Date();
+  const storagePath = finalStoragePath(false, "documents", mediaId, "pdf", now);
+  const absolute = join(uploadsRoot, storagePath);
+  const digest = createHash("sha256").update(input.pdf).digest("hex");
+  // Cert numbers contain slashes (`NIT/CERT/2026/1234`); flatten them for a filename.
+  const originalName = `${input.certNumber.replaceAll("/", "-")}.pdf`;
+  let fileWritten = false;
+  let rowInserted = false;
+  try {
+    await mkdir(join(uploadsRoot, storagePath.split("/").slice(0, -1).join("/")), { recursive: true });
+    await writeFile(absolute, Buffer.from(input.pdf));
+    fileWritten = true;
+    await db.sql`INSERT INTO media (id, storage_path, original_name, mime_type, media_type,
+        upload_context, is_public, byte_size, sha256, width, height, variants, uploaded_by, created_at)
+      VALUES (${mediaId}, ${storagePath}, ${originalName}, 'application/pdf', 'documents',
+        'certificate', 0, ${input.pdf.byteLength}, ${digest},
+        ${null}, ${null}, ${null}, ${input.uploaderId}, ${toDbTime(now)})`;
+    rowInserted = true;
+    await db.sql`UPDATE certificates SET file_media_id = ${mediaId}
+      WHERE id = ${input.certificateId} AND file_media_id IS NULL`;
+  } catch (error) {
+    if (rowInserted) await db.sql`DELETE FROM media WHERE id = ${mediaId}`.catch(() => undefined);
+    if (fileWritten) await rm(absolute, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  return { mediaId, storagePath, byteSize: input.pdf.byteLength, sha256: digest };
+}
+
 /**
  * Issues a certificate from a valid ticket. The participant name defaults to the
  * ticket holder's display name; the certificate number is `NIT/CERT/YYYY/NNNN`.
  * @param verifyUrlBase - public base URL used to build the verification URL embedded in the PDF QR code.
  * @param t - module translator for error messages, or `undefined` for the English source keys.
+ * @param opts - when `uploadsRoot` is given, the rendered PDF is persisted via
+ * {@link persistCertificatePdf} (and linked as `fileMediaId`/`pdfUrl`); without
+ * it the PDF is only returned, as before. `uploaderId` is recorded on the media row.
  * @returns the stored certificate plus the rendered PDF bytes.
  * @throws `notFound` when the ticket or template is missing, `conflict` when the
  * ticket is revoked/checked-in state is unsuitable or already has a certificate.
@@ -462,6 +561,7 @@ export async function issueCertificate(
   input: IssueCertificateInput,
   verifyUrlBase: string,
   t?: Translator,
+  opts?: { uploadsRoot?: string; uploaderId?: string | null },
 ): Promise<{ certificate: Certificate; pdf: Uint8Array }> {
   const template = await getTemplate(db, input.templateId, t);
   if (!template) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Certificate template not found"));
@@ -514,6 +614,25 @@ export async function issueCertificate(
     verifyUrl: `${verifyUrlBase.replace(/\/$/, "")}/verify/${encodeURIComponent(certNumber)}`,
   };
   const pdf = await generateCertificatePdf(template.layout, values);
+  if (opts?.uploadsRoot !== undefined) {
+    try {
+      await persistCertificatePdf(db, opts.uploadsRoot, {
+        certificateId: id,
+        certNumber,
+        pdf,
+        uploaderId: opts.uploaderId ?? null,
+      });
+    } catch (error) {
+      // Issuance is all-or-nothing: a certificate without its stored PDF must
+      // not survive, or the next issue attempt would be blocked by the
+      // duplicate check while the file is missing.
+      await db.sql`DELETE FROM certificates WHERE id = ${id}`;
+      throw error;
+    }
+    const persisted = await getCertificate(db, secret, id);
+    if (!persisted) throw new Error("Certificate vanished after PDF persistence");
+    return { certificate: persisted, pdf };
+  }
   return { certificate, pdf };
 }
 
