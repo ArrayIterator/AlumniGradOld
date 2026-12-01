@@ -1,2 +1,2 @@
 # AlumniGrad
-Alumni Grad - System To Connect Alumbi &amp; Educational Institution
+Alumni Grad - System To Connect Alumni & Educational Institution
