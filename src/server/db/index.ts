@@ -28,7 +28,7 @@ export function dialectOf(url: string): Dialect {
 }
 
 /**
- * Opens a database. SQLite connections enable foreign keys and WAL; MySQL sessions are pinned to UTC.
+ * Opens a database. SQLite enables foreign keys and WAL; PostgreSQL connections use UTC; MySQL must run in UTC.
  * @param url - `sqlite://path/to.db`, `:memory:`, `postgres://…` or `mysql://…`.
  */
 export async function openDatabase(url: string): Promise<Db> {
@@ -40,14 +40,17 @@ export async function openDatabase(url: string): Promise<Db> {
           adapter: "sqlite",
           filename: url === ":memory:" ? ":memory:" : url.replace(/^sqlite:\/\//, ""),
         })
-      : new SQL(normalized);
+      : new SQL({ url: normalized, ...(dialect === "postgres" ? { connection: { TimeZone: "UTC" } } : {}) });
   if (dialect === "sqlite") {
     await sql`PRAGMA foreign_keys = ON`;
     if (url !== ":memory:") await sql`PRAGMA journal_mode = WAL`;
   } else if (dialect === "mysql") {
-    await sql`SET time_zone = '+00:00'`;
-  } else {
-    await sql`SET TIME ZONE 'UTC'`;
+    // Bun.SQL cannot run per-connection setup on pooled MySQL connections, so require a UTC server.
+    const [row] = await sql`SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offset_s`;
+    if (Number(row?.offset_s) !== 0) {
+      await sql.close();
+      throw new Error("MySQL time_zone must be UTC: set default-time-zone='+00:00' on the server");
+    }
   }
   return { sql, dialect, close: () => sql.close() };
 }
