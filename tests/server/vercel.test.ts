@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,74 @@ import { assertVercelDatabase } from "../../src/server/vercel";
 
 /** `APP_SECRET` must be at least 32 characters in every mode. */
 const TEST_SECRET = "vercel-smoke-test-secret-0123456789abcdef";
+
+/** Static import specifiers: `from "..."`, side-effect `import "..."`, `import("...")`. */
+const STATIC_IMPORT = /(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']/g;
+
+/** Extensions tried for an extensionless relative import, in order. */
+const IMPORT_EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".cjs", ".json"];
+
+/**
+ * Walks the static import graph from an entrypoint the way Vercel's file
+ * tracing does: only files reachable through static relative imports are
+ * "in the bundle". Dynamic paths (`Bun.file(join(dir, name))`, `readdir`)
+ * are invisible to it, as are bare specifiers (`node:*`, packages).
+ * @param entry - absolute path of the entrypoint file.
+ * @param root - absolute repo root; returned paths are relative to it.
+ * @returns repo-relative paths reachable from the entrypoint.
+ */
+async function traceStaticImports(entry: string, root: string): Promise<Set<string>> {
+  const traced = new Set<string>();
+  const queue: string[] = [entry];
+  const exists = async (path: string): Promise<boolean> => {
+    try {
+      return (await stat(path)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  /** Resolves an extensionless relative import to a file, if one exists. */
+  const resolve = async (spec: string, fromDir: string): Promise<string | null> => {
+    const base = join(fromDir, spec);
+    if (await exists(base)) return base;
+    for (const ext of IMPORT_EXTENSIONS) if (await exists(base + ext)) return base + ext;
+    for (const ext of IMPORT_EXTENSIONS)
+      if (await exists(join(base, `index${ext}`))) return join(base, `index${ext}`);
+    return null;
+  };
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (file === undefined) break;
+    const rel = file.slice(root.length + 1);
+    if (traced.has(rel)) continue;
+    traced.add(rel);
+    const source = await readFile(file, "utf8");
+    for (const match of source.matchAll(STATIC_IMPORT)) {
+      const spec = match[1];
+      if (spec === undefined) continue;
+      const resolved = await resolve(spec, join(file, ".."));
+      if (resolved?.startsWith(root)) queue.push(resolved);
+    }
+  }
+  return traced;
+}
+
+/**
+ * Matches a path against a Vercel `includeFiles` glob (`*` within a segment,
+ * `**` across segments).
+ */
+function globMatches(pattern: string, path: string): boolean {
+  const source = pattern
+    .split("**")
+    .map((part) =>
+      part
+        .split("*")
+        .map((segment) => segment.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+        .join("[^/]*"),
+    )
+    .join(".*");
+  return new RegExp(`^${source}$`).test(path);
+}
 
 describe("vercel sqlite guard", () => {
   test("refuses SQLite when VERCEL=1", () => {
@@ -123,21 +191,66 @@ describe("vercel.json", () => {
     expect(json.regions).toContain("sin1");
   });
 
-  test("bundles the runtime-read asset dirs into the server function", async () => {
-    // Vercel only deploys files the code statically imports; the server reads
-    // migrations, themes and locales from disk at runtime, so without
-    // includeFiles the first deploy 503'd with
-    // `ENOENT: scandir '/var/task/migrations'`. See
-    // https://vercel.com/docs/projects/project-configuration/vercel-json#functions
-    const raw = await readFile(join(import.meta.dir, "../../vercel.json"), "utf8");
+  test("static tracing from server.ts misses the runtime-read asset dirs", async () => {
+    // Simulates Vercel's file tracing the way the platform documents it: a
+    // function bundle contains only files reachable by static imports from
+    // the entrypoint. The walk below mirrors that rule (relative `import` /
+    // `export ... from` and static `import()` specifiers, extensionless
+    // resolution included). Files read from disk at runtime through computed
+    // paths (`Bun.file(join(...))`, `readdir`) are invisible to it.
+    //
+    // This is a simulation, not the real @vercel/nft: that package is not a
+    // repo dependency, and no real `vercel build` can run here (the `vercel`
+    // binary in this environment is an MCP wrapper, not the CLI, and there
+    // is no Vercel login). The production failure it models is already
+    // proven by the live error: the first deploy 503'd with
+    // `ENOENT: scandir '/var/task/migrations'`.
+    const root = join(import.meta.dir, "../..");
+    const traced = await traceStaticImports(join(root, "server.ts"), root);
+    // Sanity: the traversal works — source files ARE reachable from the entry.
+    for (const src of [
+      "src/server/app.ts",
+      "src/server/config.ts",
+      "src/server/db/migrate.ts",
+      "src/server/http/theme-loader.ts",
+    ])
+      expect(traced.has(src)).toBe(true);
+    // The failure mode: none of the runtime-read asset files is reachable.
+    for (const asset of [
+      "migrations/0001_baseline.sql",
+      "migrations/0004_passkey_attestation.sql",
+      "locales/en.json",
+      "locales/id.json",
+      "themes/default/theme.json",
+      "themes/default/index.hbs",
+      "themes/default/locales/en.json",
+    ])
+      expect(traced.has(asset)).toBe(false);
+  });
+
+  test("includeFiles covers every runtime-read asset file", async () => {
+    const root = join(import.meta.dir, "../..");
+    const raw = await readFile(join(root, "vercel.json"), "utf8");
     const json = JSON.parse(raw) as {
       functions?: Record<string, { includeFiles?: string | string[] }>;
     };
     const includeFiles = json.functions?.["server.ts"]?.includeFiles;
     const patterns = Array.isArray(includeFiles) ? includeFiles : [includeFiles];
-    for (const dir of ["migrations", "themes", "locales"]) {
-      expect(patterns).toContain(`${dir}/**`);
-    }
+    const files: string[] = [];
+    const walk = async (dir: string) => {
+      for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) await walk(rel);
+        else files.push(rel);
+      }
+    };
+    for (const dir of ["migrations", "themes", "locales"]) await walk(dir);
+    expect(files.length).toBeGreaterThan(0);
+    // Every asset file must match at least one includeFiles glob, or Vercel
+    // would leave it out of the function bundle. This fails on the old
+    // vercel.json (no includeFiles) and passes with the fix.
+    for (const file of files)
+      expect(patterns.some((pattern) => pattern !== undefined && globMatches(pattern, file))).toBe(true);
   });
 
   test("the migrations dir the boot uses lists 0001-0004", async () => {
@@ -240,11 +353,11 @@ describe("server.ts smoke test", () => {
       const health = await fetch(`${url}/healthz`);
       expect(health.status).toBe(200);
       expect(await health.json()).toMatchObject({ ok: true });
-      // Default seed: site_url https://alumni.nit.ac.id, host_mode
-      // force_redirect — a request to the ephemeral host is 308'd to it.
+      // A fresh seed leaves site_url unconfigured (global): the app serves
+      // on the request host with no redirect to a pinned domain.
       const home = await fetch(`${url}/`, { redirect: "manual" });
-      expect(home.status).toBe(308);
-      expect(home.headers.get("location")).toBe("https://alumni.nit.ac.id/");
+      expect(home.status).toBe(200);
+      expect(home.headers.get("location")).toBeNull();
       // With the canonical Host, the same server answers JSON-RPC.
       const ping = await fetch(`${url}/api/rpc`, {
         method: "POST",

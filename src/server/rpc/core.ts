@@ -5,6 +5,7 @@
  */
 import { isRpcMethod } from "../../shared/policy";
 import type { ModuleKey, Settings } from "../../shared/settings";
+import { resolveSiteForRequest } from "../../shared/settings";
 import { hasGrant, loadGrants } from "../auth/rbac";
 import { findSession, SESSION_COOKIE, type Session, type SessionScope, safeEqual } from "../auth/sessions";
 import type { Config } from "../config";
@@ -157,6 +158,13 @@ export function readCookie(req: Request, name: string): string | undefined {
 }
 
 async function authorize(def: RpcMethod<never>, base: RequestContext): Promise<RpcContext> {
+  // Resolve the site for this request before any handler runs: a handler must
+  // never see an empty `siteUrl` — an unconfigured site is global, so the
+  // origin is derived from the request. Idempotent when the site is already
+  // configured, and it also covers callers that dispatch directly (tests,
+  // MCP) instead of going through the HTTP pipeline.
+  const site = resolveSiteForRequest(base.site, base.req, base.config.trustProxy);
+  base = { ...base, site };
   if (def.module && !(await base.settings.modules())[def.module])
     throw new RpcError(RPC_ERRORS.moduleDisabled, `Module disabled: ${def.module}`);
   if (def.auth === "public") return { ...base, session: null, grants: new Set() };

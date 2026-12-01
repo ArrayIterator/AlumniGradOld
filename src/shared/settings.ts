@@ -46,6 +46,12 @@ export interface Settings {
   enabledLocales: string[];
   /** How the locale is selected from the URL / cookie / headers. */
   localeRoutingMode: "prefix_optional" | "cookie_header";
+  /**
+   * Canonical site origin, for example `https://alumni.example.ac.id`.
+   * Empty means the site is global (domain-agnostic): it serves on whatever
+   * domain a request arrives on, with no canonical host. See
+   * {@link isSiteUrlConfigured}.
+   */
   siteUrl: string;
   hostMode: "force_redirect" | "allow_any";
   panelSlug: string;
@@ -75,7 +81,10 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultLocale: "id",
   enabledLocales: ["id", "en"],
   localeRoutingMode: "prefix_optional",
-  siteUrl: "https://alumni.nit.ac.id",
+  // Empty means the site is global (domain-agnostic): it serves on whatever
+  // domain a request arrives on, with no canonical host. An admin sets this
+  // to pin the site to one domain (see `isSiteUrlConfigured`).
+  siteUrl: "",
   hostMode: "force_redirect",
   panelSlug: "dashboard",
   themePolicy: "all_enabled",
@@ -126,10 +135,12 @@ const intRange = (min: number, max: number) => (v: unknown) =>
 
 /**
  * Validates a site URL: absolute `http(s)` origin with optional port and no path, query or credentials.
+ * An empty string is valid and means the site is global (domain-agnostic).
  * @returns an error message, or `null` when valid.
  */
 export function validateSiteUrl(value: unknown): string | null {
   if (typeof value !== "string") return "Must be a URL.";
+  if (value === "") return null;
   let url: URL;
   try {
     url = new URL(value);
@@ -141,6 +152,55 @@ export function validateSiteUrl(value: unknown): string | null {
   if (url.pathname !== "/" || url.search || url.hash || value.endsWith("/"))
     return "Use the origin only, without a trailing slash or path.";
   return null;
+}
+
+/**
+ * Whether the site URL has been explicitly configured by an admin. An empty
+ * (or blank) site URL means the site is global: it serves on whatever domain
+ * a request arrives on, with no canonical host and no redirect.
+ * @param siteUrl - stored `Settings.siteUrl` value.
+ */
+export function isSiteUrlConfigured(siteUrl: string): boolean {
+  return siteUrl.trim().length > 0;
+}
+
+/**
+ * Resolves the site URL that applies to one request. When an admin has
+ * explicitly configured a site URL it is returned unchanged. Otherwise the
+ * origin is derived from the request itself (host from the request URL,
+ * protocol from `x-forwarded-proto` when behind a trusted proxy, else the
+ * request URL's protocol), so the site serves on any domain without being
+ * pinned to one deployment's host.
+ * @param site - effective settings for the request.
+ * @param req - incoming request.
+ * @param trustProxy - number of trusted reverse proxies (`Config.trustProxy`);
+ *   `x-forwarded-proto` is honoured only when this is greater than 0.
+ * @returns a bare origin, for example `https://alumnigrad.vercel.app`.
+ */
+export function resolveSiteUrl(site: Settings, req: Request, trustProxy: number): string {
+  if (isSiteUrlConfigured(site.siteUrl)) return site.siteUrl;
+  const url = new URL(req.url);
+  const forwarded =
+    trustProxy > 0 ? req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() : undefined;
+  const protocol = forwarded === "http" || forwarded === "https" ? forwarded : url.protocol.replace(":", "");
+  return `${protocol}://${url.host}`;
+}
+
+/**
+ * Returns the settings that apply to one request: identical to the stored
+ * settings, except an unconfigured site URL is replaced by the request's own
+ * origin (see {@link resolveSiteUrl}). Callers must use the returned object
+ * for every per-request use of `siteUrl` — canonical links, the RPC/stream
+ * origin checks, cookie `Secure`, WebAuthn origin/`rpId` and certificate
+ * URLs — so an unconfigured site never sees an empty URL.
+ * @param site - stored settings.
+ * @param req - incoming request.
+ * @param trustProxy - number of trusted reverse proxies (`Config.trustProxy`).
+ */
+export function resolveSiteForRequest(site: Settings, req: Request, trustProxy: number): Settings {
+  return isSiteUrlConfigured(site.siteUrl)
+    ? site
+    : { ...site, siteUrl: resolveSiteUrl(site, req, trustProxy) };
 }
 
 const navigation = (v: unknown) => {

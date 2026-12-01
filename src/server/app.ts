@@ -5,6 +5,7 @@
 import { join, normalize } from "node:path";
 import { renderClientShell } from "../client/ssr";
 import type { ClientBootstrap } from "../client/types.d";
+import { isSiteUrlConfigured, resolveSiteForRequest, type Settings } from "../shared/settings";
 import { findSession, SESSION_COOKIE } from "./auth/sessions";
 import { createForumStreamHandler } from "./forum/stream";
 import { errorPage, maintenancePage, type PublicRequest, renderPublic } from "./http/public";
@@ -96,11 +97,21 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     return new Response(file, { headers: { "cache-control": "public, max-age=31536000, immutable" } });
   }
 
-  async function handleRpc(req: Request, ip: string | null, correlationId: string): Promise<Response> {
+  /**
+   * Handles one JSON-RPC request.
+   * @param site - settings resolved for this request (see {@link resolveSiteForRequest});
+   *   the origin check compares against its URL, so an unconfigured site
+   *   accepts the request's own origin.
+   */
+  async function handleRpc(
+    req: Request,
+    ip: string | null,
+    correlationId: string,
+    site: Settings,
+  ): Promise<Response> {
     const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
       Response.json(body, { status, headers: { "cache-control": "no-store", ...extra } });
     if (req.method !== "POST") return json(parseError(), 405, { allow: "POST" });
-    const site = await settings.get();
     const origin = req.headers.get("origin");
     if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin)
       return json({ error: "Cross-origin request rejected" }, 403);
@@ -137,9 +148,18 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     if (url.pathname === "/favicon.ico")
       return new Response(null, { status: 204, headers: { "cache-control": "public, max-age=86400" } });
 
-    const site = await settings.get();
+    const storedSite = await settings.get();
+    // An unconfigured site URL means the site is global: the effective site
+    // URL is the request's own origin, so there is no canonical host to
+    // enforce and no redirect. Only an explicitly configured site URL pins
+    // the site to one domain (with `force_redirect`).
+    const site = resolveSiteForRequest(storedSite, req, config.trustProxy);
     const canonical = new URL(site.siteUrl);
-    if (site.hostMode === "force_redirect" && url.host !== canonical.host)
+    if (
+      storedSite.hostMode === "force_redirect" &&
+      isSiteUrlConfigured(storedSite.siteUrl) &&
+      url.host !== canonical.host
+    )
       return new Response(null, {
         status: 308,
         headers: { location: `${canonical.origin}${url.pathname}${url.search}` },
@@ -155,7 +175,7 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
 
     let pub: PublicRequest | null = null;
     try {
-      if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId));
+      if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId, site));
       if (url.pathname === "/api/forum/stream") {
         // Live forum notifications (SSE). The handler owns auth (dual-scope
         // session, `forum:read` grant) and the module gate; the hub instance
@@ -176,11 +196,10 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
         // while public methods work. No session is created here.
         const cookies: string[] = [];
         const dispatchRpc = async (methodName: string, params: Record<string, unknown>): Promise<unknown> => {
-          const mcpSite = await settings.get();
           const out = (await dispatch(
             registry,
             { jsonrpc: "2.0", id: 1, method: methodName, params },
-            { ...services, req, ip, correlationId, site: mcpSite, cookies },
+            { ...services, req, ip, correlationId, site, cookies },
           )) as { result?: unknown; error?: { message?: string } } | null;
           if (!out || "error" in out)
             throw new Error(out?.error?.message ?? `RPC call failed: ${methodName}`);

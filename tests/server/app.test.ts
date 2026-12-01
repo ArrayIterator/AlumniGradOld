@@ -9,6 +9,9 @@ let author: { cookie: string; csrf: string };
 
 beforeAll(async () => {
   app = await bootApp();
+  // The redirect test below covers an explicitly configured site_url; pin it
+  // here, because a fresh seed leaves site_url unconfigured (global).
+  await app.settings.update({ siteUrl: SITE }, null);
   await app.userId("root", ["superadmin"]);
   await app.userId("writer", ["author"]);
   await createMember(

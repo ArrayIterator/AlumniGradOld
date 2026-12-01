@@ -19,6 +19,8 @@
  * `forum` module must be enabled (`503` otherwise). Subscribers may filter by
  * `?threadId=` or `?categoryId=`; unknown ids are `404`.
  */
+
+import { resolveSiteForRequest } from "../../shared/settings";
 import { hasGrant, loadGrants } from "../auth/rbac";
 import { findSession, SESSION_COOKIE } from "../auth/sessions";
 import type { AppServices } from "../rpc/core";
@@ -39,7 +41,9 @@ export function createForumStreamHandler(deps: AppServices) {
     if (url.pathname !== "/api/forum/stream") return null;
     if (req.method !== "GET") return reject("Method not allowed", 405);
     const { db, settings } = deps;
-    const site = await settings.get();
+    // Resolve the site URL for this request: an unconfigured site is global,
+    // so the origin check compares against the request's own origin.
+    const site = resolveSiteForRequest(await settings.get(), req, deps.config.trustProxy);
 
     if (!(await settings.modules()).forum) return reject("Module disabled: forum", 503);
 

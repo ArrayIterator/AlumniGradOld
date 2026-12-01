@@ -214,6 +214,8 @@ describe("sanitizer", () => {
 describe("settings validation", () => {
   test("site URL must be a bare origin", () => {
     expect(validateSiteUrl("https://alumni.nit.ac.id")).toBeNull();
+    // Empty means the site is global (domain-agnostic), not a missing value.
+    expect(validateSiteUrl("")).toBeNull();
     for (const bad of [
       "https://alumni.nit.ac.id/",
       "https://u:p@alumni.nit.ac.id",

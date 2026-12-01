@@ -63,23 +63,13 @@ directory; `BUILD_ID` defaults to a hash of the package version.
 3. On first boot the function applies migrations `0001`–`0004` and seeds
    (roles, modules, default settings, core id/en translations) against
    `DATABASE_URL`, exactly like a local `bun src/server/main.ts serve`.
-4. **Set `site_url` before using the site.** The seeded default is
-   `https://alumni.nit.ac.id` with `host_mode: force_redirect`, so every
-   request to the Vercel host is 308-redirected to that URL until the
-   setting matches the deployment. The panel is behind the same redirect,
-   so set it directly in Postgres once:
-
-   ```sql
-   INSERT INTO settings (setting_key, setting_value, updated_at)
-   VALUES ('site_url', '"https://<your-app>.vercel.app"', NOW())
-   ON CONFLICT (setting_key) DO UPDATE
-     SET setting_value = EXCLUDED.setting_value, updated_at = NOW();
-   ```
-
-   (The value is a JSON string — note the inner double quotes.) After
-   that, sign in at `https://<your-app>.vercel.app/dashboard` and manage
-   settings from the panel as usual. Changing `site_url` later from the
-   panel shows the security-risk confirmation modal, as everywhere else.
+4. **No `site_url` setup is needed.** With no `site_url` configured the
+   site is global: it serves on the deployment domain
+   (`<your-app>.vercel.app`, a custom domain, anything) with no redirect
+   and no canonical-host enforcement. Only set `site_url` in the panel if
+   you want to pin the site to one canonical domain — changing it shows
+   the security-risk confirmation modal. See
+   [Site URL](#site-url-automatic-global-by-default).
 5. Create the first superadmin. There is no `user:create` CLI on Vercel;
    run it locally against the same database:
 
@@ -108,6 +98,23 @@ ENOENT: scandir '/var/task/migrations'` in the Function Logs. `dist/client`
 needs no entry — it is produced by the build command. `storage/` (uploads,
 attachments) is deliberately **not** included: it is runtime state that
 does not persist on Vercel (see [Limitations](#limitations--what-does-not-fully-work-on-vercel)).
+
+### Site URL (automatic, global by default)
+
+With no `site_url` configured the site is **global**: it serves on whatever
+domain a request arrives on — the Vercel deployment domain, a custom
+domain, localhost — with no redirect and no canonical-host enforcement.
+Canonical links, `og:url`, the RPC/stream origin checks, cookie `Secure`
+and WebAuthn origin/`rpId` all derive from the request's own origin
+(`x-forwarded-proto` is honoured when `TRUST_PROXY=1`).
+
+Only set `site_url` (panel → Settings) if you want to pin the site to one
+canonical domain: with `host_mode: force_redirect` every other host is
+then 308-redirected to it, exactly as before. Changing `site_url` is a
+high-risk change and shows the security-risk confirmation modal. Setting
+`site_url` back to empty returns the site to global mode. There is no
+seed default to fix up and no SQL step — a fresh deploy works on its
+domain out of the box.
 
 ## Supabase integration (recommended)
 
@@ -334,7 +341,7 @@ resolution from the Vercel Supabase integration variables
 (`DATABASE_URL` → `POSTGRES_URL_NON_POOLING` → `POSTGRES_URL` → local
 SQLite default), the `vercel.json` shape, and a live subprocess smoke
 test of `server.ts` (`/healthz` 200,
-`/` 308 to the canonical `site_url`, and the guard refusing SQLite
+`/` 200 on the request host with no redirect, and the guard refusing SQLite
 under `VERCEL=1`). A real `vercel deploy` was **not** run here (no
 Vercel account / login in this environment) — that remains the operator
 step in [Deploy steps](#deploy-steps).
