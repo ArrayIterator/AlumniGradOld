@@ -1,6 +1,6 @@
 ---
 name: alumnigrad-architect
-description: Core architecture, security invariants, database boundaries, theming rules, gettext-style i18n & theme translations management, and coding standards for AlumniGrad (ArrayIterator/AlumniGrad). Always load and follow this skill before designing, scaffolding, or modifying any code, database schema, or UI in this repository.
+description: Core architecture, security invariants, database boundaries, theming rules, gettext-style i18n, ISO 8601 timezone governance, and coding standards for AlumniGrad (ArrayIterator/AlumniGrad). Always load and follow this skill before designing, scaffolding, or modifying any code, database schema, or UI in this repository.
 ---
 
 # AlumniGrad — Architectural & Engineering Skill
@@ -13,21 +13,26 @@ description: Core architecture, security invariants, database boundaries, themin
 ## 1. Execution Workflow & Pre-Implementation Gate
 1. **Inspect First:** Always inspect existing files, `package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
 2. **Phase 0 Gate (If Blueprint/Mockup Not Yet Approved):**
-   - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes with locale switcher, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard including **Translations Management & Theme Translations**) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
+   - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes with locale & timezone display, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard including **Translations Management & Theme Translations** and **Timezone/ISO Settings**) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
    - Once Phase 0 is approved, proceed directly to Phase 1 production implementation without re-asking.
 
 ---
 
 ## 2. Human-Crafted Code Quality, TSDoc & Testing Standards
 - **Idiomatic Human Engineering (Zero AI Slop):** Write clean, pragmatic, maintainable TypeScript. Never generate redundant wrapper layers, placeholder `TODO` stubs, or filler comments restating obvious syntax.
-- **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, i18n translator, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
+- **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, i18n translator, timezone formatter, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
 - **Strict TypeScript & Linting:** Enforce `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, consistent formatting (`biome.json`), and zero `any` leaks in public contracts.
-- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, `{{__}}` / `{{_n}}` / `{{_x}}` gettext-style helpers + DB translation overrides, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
+- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, `{{__}}` / `{{_n}}` / `{{_x}}` gettext-style helpers + DB translation overrides, ISO 8601 UTC serialization & IANA timezone formatting, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
 
 ---
 
-## 3. Core Tech Stack, Rendering & i18n Architecture
+## 3. Core Tech Stack, Rendering, i18n & ISO Timezone Architecture
 - **100% Bun Native Runtime & Bundler:** Run TypeScript directly (`bun --hot` in dev, zero server compile step) listening on TCP or Unix domain socket (`/dev/shm/alumnigrad.sock`) behind Nginx. **NEVER use Vite or Next.js.**
+- **ISO Standards & Timezone Governance (`ISO 8601`, `IANA TZ`, `ISO 639-1`, `ISO 3166-1`):**
+  - **Reference Dataset:** Seed and validate the IANA timezone catalog (`src/shared/timezones.ts`) modeled after `https://gist.github.com/ArrayIterator/015b3bbb40828513d402e397105110e3` (including IANA identifier e.g. `Asia/Jakarta`, UTC offset string e.g. `+07:00`, region/city grouping, and runtime validation via `Intl.DateTimeFormat`).
+  - **ISO 8601 UTC Storage & Wire Format:** All timestamps in database columns, JSON-RPC payloads, MCP responses, audit/system logs, and `.ics` calendar feeds MUST be stored and transmitted in strict **ISO 8601 UTC** (`YYYY-MM-DDTHH:mm:ss.sssZ`), and recurrence/retention intervals formatted using **ISO 8601 Durations** (`P7D`, `PT1H30M`).
+  - **Hierarchical Timezone Resolution:** Superadmin configures institutional `default_timezone` (e.g., `Asia/Jakarta`), while individual `users` and `members` store their personal `timezone` override (falling back to `default_timezone`). Format dates cleanly via `Intl.DateTimeFormat` with explicit timezone labels in both React UI and Handlebars `{{date_format}}`.
+  - **ISO Locale & Country Codes:** Enforce **ISO 639-1** for locales (`id`, `en`) and **ISO 3166-1 alpha-2** for country codes (`ID`, `SG`, `US`) across GeoIP, Geocoding, and user profiles.
 - **Internationalization (`i18n`) & Theme Translations Management:**
   - **Gettext-Style Handlebars Helpers (`__`, `_n`, `_x`):**
     - `{{__ "Welcome back, {{name}}" name=user.name}}` — primary translation lookup with named variable interpolation.
@@ -69,8 +74,8 @@ description: Core architecture, security invariants, database boundaries, themin
 
 ## 4. Superadmin Governance, Appearance & Security Invariants
 - **Dual Identity Boundary (`users` vs `members`):**
-  - `users`: Internal staff, admins, editors, and verified alumni accessing `/<custom_panel_slug>` (`alumni_profiles`, dynamic RBAC roles & `resource:action` grants, `preferred_locale`).
-  - `members`: Separate external/public accounts (`member_type`: `external`, `preferred_locale`) outside the internal dashboard scope. Users can register as a member (`/portal/register`) via Email/Argon2id or OAuth connectors (`member_connections`) to access `/portal` (event QR tickets, certificates, support tickets, orders/invoices).
+  - `users`: Internal staff, admins, editors, and verified alumni accessing `/<custom_panel_slug>` (`alumni_profiles`, dynamic RBAC roles & `resource:action` grants, `preferred_locale`, `timezone`).
+  - `members`: Separate external/public accounts (`member_type`: `external`, `preferred_locale`, `timezone`) outside the internal dashboard scope. Users can register as a member (`/portal/register`) via Email/Argon2id or OAuth connectors (`member_connections`) to access `/portal` (event QR tickets, certificates, support tickets, orders/invoices).
   - Account statuses (both tables): `active`, `pending`, `suspended`, `banned`, `archived`, `trash`.
 - **Registration & Account Recovery Policy:**
   - Independent toggles for `allow_user_registration` and `allow_member_registration`, plus `default_registration_status` (`pending` or `active`).
@@ -97,7 +102,7 @@ description: Core architecture, security invariants, database boundaries, themin
   - Initialize globally with `sharp.cache(false)` and `sharp.concurrency(1)`. Process strictly via **disk file paths** (`sharp(inputPath, { sequentialRead: true, limitInputPixels: 40_000_000 })`, never `Buffer` in JS heap) inside a bounded queue (max 2 concurrent jobs), calling `.rotate()` to auto-orient and strip EXIF GPS data, outputting WebP variants (`thumb` 320px, `medium` 960px).
 - **Storage Layout & Access Control (`/attachments/*`):**
   - Disk path: `storage/uploads/<pub|priv>/YYYY/MM/DD/<media_type>/<uuidv7>.<ext>` where `<media_type>` is strictly `documents`, `images`, or `attachments`.
-  - `media` table: `id` (UUIDv7), `name` (original filename), `alt_text`, `path`, `variants`, `media_type`, `upload_context`, `is_pub`, `mime_type`, `size`, `uploader_id`, `created_at`.
+  - `media` table: `id` (UUIDv7), `name` (original filename), `alt_text`, `path`, `variants`, `media_type`, `upload_context`, `is_pub`, `mime_type`, `size`, `uploader_id`, `created_at` (ISO 8601 UTC).
   - Serving `/attachments/<pub|priv>/YYYY/MM/DD/<media_type>/<uuidv7>.<ext>`:
     - Support `?variant=thumb|medium` for article images.
     - If `is_pub === true` in DB (even if stored under `priv/`), serve directly (`inline`, supporting Nginx `X-Accel-Redirect`).
@@ -111,7 +116,7 @@ description: Core architecture, security invariants, database boundaries, themin
 - **GeoIP MMDB Provider Manager:** MaxMind-compatible `.mmdb` reader (`maxmind` / `mmdb-lib`) with admin-configurable providers (`direct_url` or `api` with custom auth headers/query params and atomic hot-swap).
 - **Geocoding Provider Registry:** Built-in presets (**Nominatim Public** without key with enforced `User-Agent` + 1 req/s throttle, **Nominatim Key/Self-Hosted**, **Google Maps**, **Mapbox**) + **Custom Geocoding Provider** with configurable URL templates, headers, and JSON dot-path parsers (`lat_path`, `lng_path`, `formatted_address_path`, `city_path`, `country_path`).
 - **Outbound Email Providers:** Direct SMTP (TLS/STARTTLS, custom auth) + API drivers (**SendGrid**, **Brevo**, **Resend**, **Amazon SES**) with localized email templates and test-send endpoint.
-- **System Logs & Observability:** Non-blocking structured logging (`system_error_logs`, `http_access_logs`, `audit_logs`, `mcp_execution_logs`) with retention rules, GeoIP enrichment, stack trace inspector, and CSV/JSON export.
+- **System Logs & Observability:** Non-blocking structured logging (`system_error_logs`, `http_access_logs`, `audit_logs`, `mcp_execution_logs`) with ISO 8601 retention rules, GeoIP enrichment, stack trace inspector, and CSV/JSON export.
 
 ---
 
@@ -131,8 +136,8 @@ description: Core architecture, security invariants, database boundaries, themin
 - **Runtime Toggleable Modules (DB-driven enable/disable without server restart):**
   8. `ai-mcp`: Chrome Built-in AI (**Gemini Nano** / `LanguageModel` API) client assistant + MCP Chat UI.
   9. `forum`: Categories, nested threads, cursor pagination, and SSE live notifications.
-  10. `agenda`: Institutional/academic calendar & recurring schedule module (distinct from ticketed events) with monthly/list views and `.ics` export.
-  11. `events`: Public/alumni/member events (with Geocoding venue picker), HMAC-signed QR tickets (`qrcode` SVG/PNG), browser camera QR scanner (`BarcodeDetector` + `@zxing/browser` fallback), and public verification endpoint.
+  10. `agenda`: Institutional/academic calendar & recurring schedule module (distinct from ticketed events) with IANA timezone conversion, ISO 8601 recurrence durations, monthly/list views, and `.ics` export.
+  11. `events`: Public/alumni/member events (with Geocoding venue picker & IANA timezone), HMAC-signed QR tickets (`qrcode` SVG/PNG), browser camera QR scanner (`BarcodeDetector` + `@zxing/browser` fallback), and public verification endpoint.
   12. `certificates`: Drag-and-drop X/Y coordinate JSON canvas editor (`{{participant_name}}`, `{{event_title}}`, `{{cert_no}}`, `{{qr_code}}`) + server PDF generator (`pdf-lib`).
   13. `support`: Helpdesk ticketing for `members` & `users` with `support_categories`, priority/SLA tracking, agent assignment, and optional relational links to `event_id` or `product_id` / `invoice_id`.
   14. `commerce`: Products catalog (`products`), orders (`orders`), sequential itemized invoices (`invoices` + `pdf-lib` PDF export), and payments (`payments`).
