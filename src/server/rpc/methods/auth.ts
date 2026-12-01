@@ -59,7 +59,9 @@ export const authMethods: RpcRegistry = {
     async handler(p, ctx) {
       const scope = oneOf(p, "scope", SCOPES);
       const login = str(p, "login", 254).toLowerCase();
-      const password = str(p, "password", 256);
+      const password = typeof p.password === "string" ? p.password : "";
+      if (!password || password.length > 256)
+        throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: password", { field: "password" });
       limit(ctx, `login:ip:${ctx.ip ?? "unknown"}`, LOGIN_LIMIT.perIp);
       limit(ctx, `login:${scope}:${login}`, LOGIN_LIMIT.perAccount);
       const ownerId = await checkCredentials(ctx.db, scope, login, password, ctx.site);
