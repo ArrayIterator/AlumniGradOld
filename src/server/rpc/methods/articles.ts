@@ -23,8 +23,10 @@ function readInput(p: P): ArticleInput {
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: publishedAt must be an ISO date", {
       field: "publishedAt",
     });
-  const canonicalUrl = optStr(p, "canonicalUrl", 500);
-  if (canonicalUrl !== null && !/^https?:\/\//.test(canonicalUrl))
+  const rawCanonical = optStr(p, "canonicalUrl", 500);
+  const parsedCanonical = rawCanonical === null ? null : URL.parse(rawCanonical);
+  const canonicalUrl = parsedCanonical?.href ?? null;
+  if (rawCanonical !== null && (!parsedCanonical || !/^https?:$/.test(parsedCanonical.protocol)))
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: canonicalUrl must be absolute", {
       field: "canonicalUrl",
     });

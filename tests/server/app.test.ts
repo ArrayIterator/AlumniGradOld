@@ -302,6 +302,12 @@ describe("articles and public rendering", () => {
     const html = await (await app.get("/post/mirror")).text();
     expect(html).toContain('<link rel="canonical" href="https://news.example.org/mirror">');
     expect(html).toContain('href="/archive/stories"');
+    const bad = await app.rpc(
+      "article.save",
+      { type: "post", title: "Bad", slug: "bad", body: "x", canonicalUrl: "https://exa mple.org/" },
+      admin,
+    );
+    expect(bad.body.error?.code).toBe(RPC_ERRORS.invalidParams);
     const big = await app.rpc(
       "article.save",
       { type: "post", title: "Big", slug: "big", body: `<p>${"é".repeat(40_000)}</p>` },
