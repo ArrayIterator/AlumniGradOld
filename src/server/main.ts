@@ -8,7 +8,7 @@
  * ```
  * `user:create` reads the password from `ADMIN_PASSWORD` or prompts for it, so it never lands in shell history.
  */
-import { mkdir, rm } from "node:fs/promises";
+import { lstat, mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { createUser } from "./accounts";
@@ -39,7 +39,11 @@ async function serve(config: Config) {
     registry,
   );
   const common = { fetch, maxRequestBodySize: 64 * 1024 * 1024, development: false } as const;
-  if (config.listen.kind === "unix") await rm(config.listen.path, { force: true });
+  if (config.listen.kind === "unix") {
+    const existing = await lstat(config.listen.path).catch(() => null);
+    if (existing && !existing.isSocket()) throw new Error(`${config.listen.path} exists and is not a socket`);
+    if (existing) await rm(config.listen.path);
+  }
   const server =
     config.listen.kind === "unix"
       ? Bun.serve({ ...common, unix: config.listen.path })
