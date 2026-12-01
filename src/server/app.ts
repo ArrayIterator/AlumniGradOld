@@ -6,6 +6,7 @@ import { join, normalize } from "node:path";
 import { renderClientShell } from "../client/ssr";
 import type { ClientBootstrap } from "../client/types.d";
 import { findSession, SESSION_COOKIE } from "./auth/sessions";
+import { createForumStreamHandler } from "./forum/stream";
 import { errorPage, maintenancePage, type PublicRequest, renderPublic } from "./http/public";
 import { type LoadedTheme, loadTheme, THEME_SLUG_PATTERN } from "./http/theme-loader";
 import { createMcpHandler } from "./mcp/http";
@@ -155,6 +156,14 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     let pub: PublicRequest | null = null;
     try {
       if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId));
+      if (url.pathname === "/api/forum/stream") {
+        // Live forum notifications (SSE). The handler owns auth (dual-scope
+        // session, `forum:read` grant) and the module gate; the hub instance
+        // is shared with the `forum.*` RPC publishers below.
+        const streamHandler = createForumStreamHandler(services);
+        const res = await streamHandler(req);
+        if (res) return withHeaders(res);
+      }
       if (url.pathname.startsWith("/api/upload/")) {
         const res = await uploadHandler(req);
         if (res) return withHeaders(res);

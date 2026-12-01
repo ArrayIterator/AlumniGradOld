@@ -21,6 +21,7 @@ import {
   moduleTranslator,
   setThreadLocked,
 } from "../../content/forum";
+import { publishForumPost, publishForumThread } from "../../forum/hub";
 import { method, RPC_ERRORS, RpcError, type RpcRegistry } from "../core";
 import { bool, int, optStr, str } from "../params";
 
@@ -107,6 +108,7 @@ export const forumMethods: RpcRegistry = {
         correlationId: ctx.correlationId,
         ip: ctx.ip,
       });
+      publishForumThread(created.thread, created.post);
       return created;
     },
   }),
@@ -128,6 +130,8 @@ export const forumMethods: RpcRegistry = {
         correlationId: ctx.correlationId,
         ip: ctx.ip,
       });
+      const [thread] = await ctx.db.sql`SELECT category_id FROM forum_threads WHERE id = ${post.threadId}`;
+      if (thread) publishForumPost(post, String(thread.category_id));
       return post;
     },
   }),
