@@ -12,9 +12,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
+import coreEn from "../../locales/en.json";
+import coreId from "../../locales/id.json";
 import { AuthGate, resolveClientRoute } from "../../src/client/App";
 import { signIn, signOut } from "../../src/client/lib/auth";
-import { translate } from "../../src/client/lib/i18n";
+import { CLIENT_STRINGS, translate } from "../../src/client/lib/i18n";
 import { RpcError } from "../../src/client/lib/rpc";
 import { createMember } from "../../src/server/accounts";
 import { confirmTotp, currentTotpCode, enrolTotp } from "../../src/server/auth/mfa";
@@ -299,6 +301,20 @@ describe("unauthenticated gate renders the sign-in form", () => {
     // Unknown locale falls back to English, unknown key to the key itself.
     expect(translate("xx", "Sign in")).toBe("Sign in");
     expect(translate("id", "No such string")).toBe("No such string");
+  });
+
+  test("client string table matches the core locale bundles exactly", () => {
+    // The client carries its own copy of the login strings so `locales/*.json`
+    // stay out of the static import graph from server.ts (see vercel.test.ts);
+    // this test is the parity lock — a drifted copy fails here, not silently.
+    const en = CLIENT_STRINGS.en ?? {};
+    const id = CLIENT_STRINGS.id ?? {};
+    expect(Object.keys(en).sort()).toEqual(Object.keys(id).sort());
+    for (const [key, idValue] of Object.entries(id)) {
+      expect(coreId[key as keyof typeof coreId]).toBe(idValue);
+      // Key sets are proven identical above, so the en entry exists too.
+      expect(coreEn[key as keyof typeof coreEn]).toBe(en[key] as string);
+    }
   });
 
   test("client signOut revokes the session (logout reachable after login)", async () => {

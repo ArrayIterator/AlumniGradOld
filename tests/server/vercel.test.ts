@@ -234,21 +234,16 @@ describe("vercel.json", () => {
     ])
       expect(traced.has(src)).toBe(true);
     // The failure mode: none of the runtime-read asset files is reachable.
-    // (The core `locales/*.json` bundles are NOT in this list: the production
-    // client statically imports them in `src/client/lib/i18n.ts`, so the
-    // tracer reaches them through server.ts -> ssr -> App and they ship
-    // inside the built client bundle. Migrations and theme files are still
-    // read from disk at runtime only.)
     for (const asset of [
       "migrations/0001_baseline.sql",
       "migrations/0004_passkey_attestation.sql",
+      "locales/en.json",
+      "locales/id.json",
       "themes/default/theme.json",
       "themes/default/index.hbs",
       "themes/default/locales/en.json",
     ])
       expect(traced.has(asset)).toBe(false);
-    // ...while the client-imported core bundles ARE statically reachable.
-    for (const asset of ["locales/en.json", "locales/id.json"]) expect(traced.has(asset)).toBe(true);
   });
 
   test("includeFiles covers every runtime-read asset file", async () => {
