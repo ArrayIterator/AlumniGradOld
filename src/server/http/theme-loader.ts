@@ -69,6 +69,42 @@ export async function loadLocaleDictionaries(
 }
 
 /**
+ * Normalizes a raw `theme.json` manifest to the {@link ThemeManifest} shape.
+ *
+ * `theme.json` ships snake_case keys (`default_locale`, `supported_locales`,
+ * `text_domain`, per SKILL §3), while the manifest interface and the loader
+ * read camelCase (`defaultLocale`, `supportedLocales`, `textDomain`). Without
+ * this mapping the loader silently fell back to `["id"]`, so the `en`
+ * dictionaries were never loaded and every `/en/` page rendered `{{__}}`
+ * strings in Indonesian. Unknown keys pass through untouched; the `config`
+ * block keeps its snake_case field names, which templates read verbatim via
+ * `theme_config` (e.g. `hero_style`).
+ * @param raw - parsed `theme.json` contents.
+ * @returns the manifest with locale keys normalized to camelCase.
+ */
+export function normalizeThemeManifest(raw: Record<string, unknown>): ThemeManifest {
+  const pickString = (camel: string, snake: string): string | undefined => {
+    const value = raw[camel] ?? raw[snake];
+    return typeof value === "string" ? value : undefined;
+  };
+  const pickStrings = (camel: string, snake: string): string[] | undefined => {
+    const value = raw[camel] ?? raw[snake];
+    return Array.isArray(value) && value.every((entry) => typeof entry === "string")
+      ? (value as string[])
+      : undefined;
+  };
+  const manifest = raw as unknown as ThemeManifest;
+  const normalized: ThemeManifest = { ...manifest };
+  const textDomain = pickString("textDomain", "text_domain");
+  if (textDomain !== undefined) normalized.textDomain = textDomain;
+  const defaultLocale = pickString("defaultLocale", "default_locale");
+  if (defaultLocale !== undefined) normalized.defaultLocale = defaultLocale;
+  const supportedLocales = pickStrings("supportedLocales", "supported_locales");
+  if (supportedLocales !== undefined) normalized.supportedLocales = supportedLocales;
+  return normalized;
+}
+
+/**
  * Reads `theme.json`, every known `*.hbs` template and `partials/*.hbs`, validates the set and compiles it.
  * @param version - cache-busting token appended to asset URLs.
  * @param localesDir - core `locales/` directory; defaults to `<themesDir>/../locales`.
@@ -82,7 +118,9 @@ export async function loadTheme(
 ): Promise<LoadedTheme> {
   if (!THEME_SLUG_PATTERN.test(slug)) throw new Error(`Invalid theme slug: ${slug}`);
   const dir = join(themesDir, slug);
-  const manifest = (await Bun.file(join(dir, "theme.json")).json()) as ThemeManifest;
+  const manifest = normalizeThemeManifest(
+    (await Bun.file(join(dir, "theme.json")).json()) as Record<string, unknown>,
+  );
   const templates: Partial<Record<TemplateName, string>> = {};
   for (const name of Object.keys(TEMPLATE_HIERARCHY) as TemplateName[]) {
     const file = Bun.file(join(dir, `${name}.hbs`));
