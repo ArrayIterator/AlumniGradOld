@@ -21,7 +21,7 @@ export const LOGIN_LIMIT = { perIp: 20, perAccount: 5, windowMs: 15 * 60 * 1000 
 
 /** Builds a session cookie; `Secure` is set whenever the site is served over HTTPS. */
 export function sessionCookie(ctx: RpcContext, scope: SessionScope, token: string, maxAgeMs: number): string {
-  const secure = ctx.site.siteUrl.startsWith("https://") ? "; Secure" : "";
+  const secure = new URL(ctx.site.siteUrl).protocol === "https:" ? "; Secure" : "";
   return `${SESSION_COOKIE[scope]}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure}`;
 }
 
