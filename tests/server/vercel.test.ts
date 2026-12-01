@@ -11,11 +11,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, resolveDatabaseUrl } from "../../src/server/config";
+import { MIGRATIONS_DIR } from "../../src/server/db/migrate";
 import { assertVercelDatabase } from "../../src/server/vercel";
 
 /** `APP_SECRET` must be at least 32 characters in every mode. */
@@ -113,13 +114,40 @@ describe("vercel.json", () => {
     const json = JSON.parse(raw) as {
       bunVersion?: string;
       buildCommand?: string;
-      functions?: Record<string, { maxDuration?: number }>;
+      functions?: Record<string, { maxDuration?: number; includeFiles?: string | string[] }>;
       regions?: string[];
     };
     expect(json.bunVersion).toBe("1.x");
     expect(json.buildCommand).toBe("bun run build");
     expect(json.functions?.["server.ts"]?.maxDuration).toBe(60);
     expect(json.regions).toContain("sin1");
+  });
+
+  test("bundles the runtime-read asset dirs into the server function", async () => {
+    // Vercel only deploys files the code statically imports; the server reads
+    // migrations, themes and locales from disk at runtime, so without
+    // includeFiles the first deploy 503'd with
+    // `ENOENT: scandir '/var/task/migrations'`. See
+    // https://vercel.com/docs/projects/project-configuration/vercel-json#functions
+    const raw = await readFile(join(import.meta.dir, "../../vercel.json"), "utf8");
+    const json = JSON.parse(raw) as {
+      functions?: Record<string, { includeFiles?: string | string[] }>;
+    };
+    const includeFiles = json.functions?.["server.ts"]?.includeFiles;
+    const patterns = Array.isArray(includeFiles) ? includeFiles : [includeFiles];
+    for (const dir of ["migrations", "themes", "locales"]) {
+      expect(patterns).toContain(`${dir}/**`);
+    }
+  });
+
+  test("the migrations dir the boot uses lists 0001-0004", async () => {
+    const files = (await readdir(MIGRATIONS_DIR)).sort();
+    expect(files).toEqual([
+      "0001_baseline.sql",
+      "0002_i18n_timezone.sql",
+      "0003_search_index.sql",
+      "0004_passkey_attestation.sql",
+    ]);
   });
 
   test("the server entrypoint exists at the repo root", async () => {

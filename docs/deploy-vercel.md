@@ -91,6 +91,24 @@ directory; `BUILD_ID` defaults to a hash of the package version.
 
    (`ADMIN_PASSWORD` env or an interactive prompt supplies the password.)
 
+### Runtime asset files (`includeFiles`)
+
+Vercel only deploys files the code statically imports. The server reads
+three directories from disk at runtime, so `vercel.json` declares them in
+`functions["server.ts"].includeFiles` (per
+[Vercel's `functions` reference](https://vercel.com/docs/projects/project-configuration/vercel-json#functions)):
+
+- `migrations/**` — SQL migrations applied at boot (`src/server/db/migrate.ts`)
+- `themes/**` — `theme.json`, `.hbs` templates, partials, theme locales and theme assets
+- `locales/**` — core `en.json` / `id.json` translation bundles
+
+Without this, the first deploy booted to a 503
+`{"error":"Service temporarily unavailable"}` with `vercel init failed:
+ENOENT: scandir '/var/task/migrations'` in the Function Logs. `dist/client`
+needs no entry — it is produced by the build command. `storage/` (uploads,
+attachments) is deliberately **not** included: it is runtime state that
+does not persist on Vercel (see [Limitations](#limitations--what-does-not-fully-work-on-vercel)).
+
 ## Supabase integration (recommended)
 
 Instead of setting `DATABASE_URL` by hand, install the official
