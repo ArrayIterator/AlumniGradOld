@@ -7,8 +7,8 @@ const uuid = () => crypto.randomUUID();
 
 beforeAll(() => {
   db = new Database(":memory:");
-  db.exec("PRAGMA foreign_keys = ON;");
-  db.exec(ddl);
+  db.run("PRAGMA foreign_keys = ON;");
+  db.run(ddl);
 });
 
 describe("portable schema on SQLite", () => {

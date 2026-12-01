@@ -10,9 +10,9 @@ const uuid = () => crypto.randomUUID();
 
 beforeAll(() => {
   db = new Database(":memory:");
-  db.exec("PRAGMA foreign_keys = ON;");
-  db.exec(ddl0001);
-  db.exec(ddl0002);
+  db.run("PRAGMA foreign_keys = ON;");
+  db.run(ddl0001);
+  db.run(ddl0002);
 });
 
 describe("migration 0002 tables", () => {

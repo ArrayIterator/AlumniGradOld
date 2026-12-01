@@ -12,7 +12,7 @@ description: Core architecture, security invariants, database boundaries, themin
 ---
 
 ## 1. Execution Workflow & Pre-Implementation Gate
-1. **Inspect First:** Always inspect existing files, `package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
+1. **Inspect First:** Always inspect existing files, `../../package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
 2. **Phase 0 Gate (If Blueprint/Mockup Not Yet Approved):**
    - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes with locale & timezone display, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard including **Translations Management & Theme Translations** and **Timezone/ISO Settings**) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
    - Once Phase 0 is approved, proceed directly to Phase 1 production implementation without re-asking.
@@ -22,15 +22,15 @@ description: Core architecture, security invariants, database boundaries, themin
 ## 2. Human-Crafted Code Quality, TSDoc & Testing Standards
 - **Idiomatic Human Engineering (Zero AI Slop):** Write clean, pragmatic, maintainable TypeScript. Never generate redundant wrapper layers, placeholder `TODO` stubs, or filler comments restating obvious syntax.
 - **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, i18n translator, timezone formatter, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
-- **Strict TypeScript & Linting:** Enforce `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, consistent formatting (`biome.json`), and zero `any` leaks in public contracts.
-- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, `{{__}}` / `{{_n}}` / `{{_x}}` gettext-style helpers + DB translation overrides, ISO 8601 UTC serialization & IANA timezone formatting, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
+- **Strict TypeScript & Linting:** Enforce `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, consistent formatting (`../../biome.json`), and zero `any` leaks in public contracts.
+- **Mandatory `bun test` Suite (`../../tests`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, `{{__}}` / `{{_n}}` / `{{_x}}` gettext-style helpers + DB translation overrides, ISO 8601 UTC serialization & IANA timezone formatting, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
 
 ---
 
 ## 3. Core Tech Stack, Rendering, i18n & ISO Timezone Architecture
 - **100% Bun Native Runtime & Bundler:** Run TypeScript directly (`bun --hot` in dev, zero server compile step) listening on TCP or Unix domain socket (`/dev/shm/alumnigrad.sock`) behind Nginx. **NEVER use Vite or Next.js.**
 - **ISO Standards & Timezone Governance (`ISO 8601`, `IANA TZ`, `ISO 639-1`, `ISO 3166-1`):**
-  - **Reference Dataset:** Seed and validate the IANA timezone catalog (`src/shared/timezones.ts`) modeled after `https://gist.github.com/ArrayIterator/015b3bbb40828513d402e397105110e3` (including IANA identifier e.g. `Asia/Jakarta`, UTC offset string e.g. `+07:00`, region/city grouping, and runtime validation via `Intl.DateTimeFormat`).
+  - **Reference Dataset:** Seed and validate the IANA timezone catalog (`../../src/shared/timezones.ts`) modeled after `https://gist.github.com/ArrayIterator/015b3bbb40828513d402e397105110e3` (including IANA identifier e.g. `Asia/Jakarta`, UTC offset string e.g. `+07:00`, region/city grouping, and runtime validation via `Intl.DateTimeFormat`).
   - **ISO 8601 UTC Storage & Wire Format:** All timestamps in database columns, JSON-RPC payloads, MCP responses, audit/system logs, and `.ics` calendar feeds MUST be stored and transmitted in strict **ISO 8601 UTC** (`YYYY-MM-DDTHH:mm:ss.sssZ`), and recurrence/retention intervals formatted using **ISO 8601 Durations** (`P7D`, `PT1H30M`).
   - **Hierarchical Timezone Resolution:** Superadmin configures institutional `default_timezone` (e.g., `Asia/Jakarta`), while individual `users` and `members` store their personal `timezone` override (falling back to `default_timezone`). Format dates cleanly via `Intl.DateTimeFormat` with explicit timezone labels in both React UI and Handlebars `{{date_format}}`.
   - **ISO Locale & Country Codes:** Enforce **ISO 639-1** for locales (`id`, `en`) and **ISO 3166-1 alpha-2** for country codes (`ID`, `SG`, `US`) across GeoIP, Geocoding, and user profiles.
@@ -67,7 +67,7 @@ description: Core architecture, security invariants, database boundaries, themin
     - `error.hbs` *(Required)*: Graceful HTTP `500` error page.
   - Built-in helpers: `{{__}}`, `{{_n}}`, `{{_x}}`, `{{seo_head}}`, `{{asset}}`, `{{date_format}}`, `{{pagination}}`, `{{excerpt}}`, `{{theme_config}}`.
 - **Interactive Dashboard & Member Portal (React 19 + Zustand + `BroadcastChannel`):**
-  - **React 19** (`hydrateRoot` + `renderToString`) bundled via `Bun.build()` + `bun-plugin-tailwind` (**Tailwind CSS v4**) into static `dist/client` files on disk for Nginx (never embedded into the server binary) + `react-icons` (`react-icons/lu`) + native system font stacks (no Google Fonts).
+  - **React 19** (`hydrateRoot` + `renderToString`) bundled via `Bun.build()` + `bun-plugin-tailwind` (**Tailwind CSS v4**) into static `../../dist/client` files on disk for Nginx (never embedded into the server binary) + `react-icons` (`react-icons/lu`) + native system font stacks (no Google Fonts).
   - **Zustand SSOT + Cross-Tab Sync:** Synced via `BroadcastChannel` named after `Bun.build` `define`-injected `BUILD_ID` (`<version>-<CSPRNG_hex>`) using categorized RPC commands as channel topics (including `locale.switch` and `translation.save` sync across tabs):
     `{ state: "fetch" | "update" | "invalidate" | "error", cmd: "<domain>.<action>", type: "request" | "response" | "event", payload: any }`.
 - **Categorized JSON-RPC 2.0 (`/api/rpc`):**
@@ -99,7 +99,7 @@ description: Core architecture, security invariants, database boundaries, themin
 
 ## 5. WordPress-Style Media Library, Chunked Upload & Scoped Image Resize
 - **Chunked Upload (`/api/upload/init`, `/api/upload/chunk`, `/api/upload/complete`):** Superadmin-configurable `chunk_size` and `max_file_size`, MIME sniffing, and byte-size integrity checks.
-- **Client-Side JS Resizer (`src/client/lib/image-resizer.ts`):** `OffscreenCanvas` / `createImageBitmap` pre-resize before chunking (bypassed for certificate templates).
+- **Client-Side JS Resizer (`../../src/client/lib/image-resizer.ts`):** `OffscreenCanvas` / `createImageBitmap` pre-resize before chunking (bypassed for certificate templates).
 - **Article-Only Server-Side `sharp` (`libvips`) Optimization:**
   - Execute server-side `sharp` resizing **ONLY when upload context is `article`** (never alter certificate templates, raw attachments, or documents).
   - Initialize globally with `sharp.cache(false)` and `sharp.concurrency(1)`. Process strictly via **disk file paths** (`sharp(inputPath, { sequentialRead: true, limitInputPixels: 40_000_000 })`, never `Buffer` in JS heap) inside a bounded queue (max 2 concurrent jobs), calling `.rotate()` to auto-orient and strip EXIF GPS data, outputting WebP variants (`thumb` 320px, `medium` 960px).
@@ -150,7 +150,7 @@ description: Core architecture, security invariants, database boundaries, themin
 ---
 
 ## 8. Coding Standard & Style Guide
-- **TypeScript & Bun:** Use `bun` for all TypeScript execution, bundling, and testing. Enforce `strict: true`, `noUncheckedIndexedAccess: true`, and `exactOptionalPropertyTypes: true` in `tsconfig.json`. Avoid `any` types and ensure all public interfaces are fully typed.
+- **TypeScript & Bun:** Use `bun` for all TypeScript execution, bundling, and testing. Enforce `strict: true`, `noUncheckedIndexedAccess: true`, and `exactOptionalPropertyTypes: true` in `../../tsconfig.json`. Avoid `any` types and ensure all public interfaces are fully typed.
 - **Zero-Emoji Policy (Strictly Prohibited):** **NEVER** use Unicode emojis anywhere in the repository—including source code, string literals, UI labels, status badges, error messages, logs, TSDoc/comments, commit messages, seed data, or Markdown documentation. Always use `react-icons` (`react-icons/lu`) or crisp vector SVGs for visual indicators in UI components.
 - **Allman Brace Style & Mandatory Block Braces:**
   - Opening braces `{` for all control structures (`if`, `else`, `for`, `while`, `switch`, `try`, `catch`, `finally`), functions, methods, classes, interfaces, and types **MUST** be placed on their own **new line** (Allman style).
@@ -166,7 +166,7 @@ description: Core architecture, security invariants, database boundaries, themin
         throw new ForbiddenError("Access denied");
     }
     ```
-- **Linting & Formatting (`biome.json`):** Configure `biome.json` (`formatter.bracketSameLine: false`, consistent 4-space indentation, double quotes, semicolons required) and enforce Allman-style brace checks in the lint/test pipeline so K&R formatting is never reintroduced.
+- **Linting & Formatting (`../../biome.json`):** Configure `../../biome.json` (`formatter.bracketSameLine: false`, consistent 4-space indentation, double quotes, semicolons required) and enforce Allman-style brace checks in the lint/test pipeline so K&R formatting is never reintroduced.
 - **File Structure & Naming Conventions:** Follow a clear and consistent file structure. Use descriptive names for files and directories, and adhere to established naming conventions for variables, functions, classes, and modules.
 - **Documentation:** Maintain comprehensive TSDoc/JSDoc comments for all exported modules, classes, types/interfaces, RPC handlers, middleware, database adapter methods, template resolvers, i18n translators, timezone formatters, and utilities. Include purpose, parameters, return values, and any exceptions thrown.
 - **Testing:** Implement a robust testing strategy using `bun test`. Ensure that all core modules and security rules have automated unit and integration tests. Cover various scenarios, including Argon2id policy, session isolation, custom panel slug regex, chunked upload integrity, signed URLs, template fallback resolution, gettext-style helpers, ISO 8601 UTC serialization, categorized RPC, MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
