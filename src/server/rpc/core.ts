@@ -62,7 +62,17 @@ export interface RpcContext extends AppServices {
 }
 
 /** Which callers may invoke a method. */
-export type RpcAuth = "public" | SessionScope;
+export type RpcAuth = "public" | SessionScope | "any";
+
+/**
+ * `"any"` accepts exactly one identity: a `users` session or a `members`
+ * session, never both at once. When both cookies are present the first scope
+ * whose session exists *and* whose CSRF token matches wins (users first);
+ * the ticket/record owner is always the winning session alone, so the two
+ * identity tables stay isolated exactly as with single-scope methods.
+ * Grants are users-only: a `grant` on an `"any"` method is enforced for
+ * users callers and can never be satisfied by a member.
+ */
 
 /** A registered RPC method. */
 export interface RpcMethod<P = Record<string, unknown>> {
@@ -150,14 +160,24 @@ async function authorize(def: RpcMethod<never>, base: RequestContext): Promise<R
   if (def.module && !(await base.settings.modules())[def.module])
     throw new RpcError(RPC_ERRORS.moduleDisabled, `Module disabled: ${def.module}`);
   if (def.auth === "public") return { ...base, session: null, grants: new Set() };
-  const session = await findSession(base.db, def.auth, readCookie(base.req, SESSION_COOKIE[def.auth]));
-  if (!session) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
   const csrf = base.req.headers.get("x-csrf-token") ?? "";
-  if (!safeEqual(csrf, session.csrfToken)) throw new RpcError(RPC_ERRORS.forbidden, "Invalid CSRF token");
-  const grants = def.auth === "users" ? await loadGrants(base.db, session.ownerId) : new Set<string>();
-  if (def.grant && !hasGrant(grants, def.grant))
-    throw new RpcError(RPC_ERRORS.forbidden, `Missing grant: ${def.grant}`);
-  return { ...base, session, grants };
+  const scopes: SessionScope[] = def.auth === "any" ? ["users", "members"] : [def.auth];
+  let sawSession = false;
+  for (const scope of scopes) {
+    const session = await findSession(base.db, scope, readCookie(base.req, SESSION_COOKIE[scope]));
+    if (!session) continue;
+    sawSession = true;
+    if (!safeEqual(csrf, session.csrfToken)) continue;
+    const grants = scope === "users" ? await loadGrants(base.db, session.ownerId) : new Set<string>();
+    if (def.grant && !hasGrant(grants, def.grant))
+      throw new RpcError(RPC_ERRORS.forbidden, `Missing grant: ${def.grant}`);
+    return { ...base, session, grants };
+  }
+  // A session existed but its CSRF token did not match: same failure as the
+  // single-scope path (forbidden, not unauthenticated), so a stolen cookie
+  // without the token is never mistaken for "not logged in".
+  if (sawSession) throw new RpcError(RPC_ERRORS.forbidden, "Invalid CSRF token");
+  throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
 }
 
 /**

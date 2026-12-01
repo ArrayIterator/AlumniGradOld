@@ -1,6 +1,7 @@
 /**
- * `event.*`: public event catalogue, member registration with HMAC-signed QR
- * tickets, staff check-in and public verification.
+ * `event.*`: public event catalogue, dual-scope registration (internal `users`
+ * and external `members`) with HMAC-signed QR tickets, staff check-in and
+ * public verification.
  *
  * Ticket security invariants: a ticket code is 32 hex chars of CSPRNG output; its
  * signature is `HMAC-SHA256(APP_SECRET, "<code>:<eventId>")` hex-encoded and is
@@ -46,6 +47,7 @@ export const EVENT_STRINGS = {
   ticketCheckedIn: "Ticket was already checked in",
   invalidSigFormat: "Invalid params: sig must be 64 hex characters",
   invalidAudience: "Invalid params: audience must be public or alumni",
+  alumniOnly: "This event is for verified alumni only",
 } as const;
 
 /** Indonesian translations of {@link EVENT_STRINGS}, keyed by the English source key. */
@@ -64,6 +66,7 @@ export const EVENT_STRINGS_ID: Record<string, string> = {
     "Parameter tidak valid: sig harus terdiri dari 64 karakter heksadesimal",
   "Invalid params: audience must be public or alumni":
     "Parameter tidak valid: audience harus public atau alumni",
+  "This event is for verified alumni only": "Acara ini hanya untuk alumni terverifikasi",
 };
 
 /** Module-owned fallback dictionaries (lowest layer, below the file bundles). */
@@ -251,21 +254,45 @@ export const eventMethods: RpcRegistry = {
     },
   }),
 
+  /**
+   * Registers the caller for an event and issues one HMAC-signed QR ticket.
+   *
+   * Dual-scope (`auth: "any"`): either a `users` session or a `members`
+   * session is accepted — never both. The ticket owner is exactly the
+   * winning session: `user_id` set and `member_id` NULL for users callers,
+   * the reverse for members callers, matching the tickets XOR CHECK.
+   * Alumni-only events (`audience = 'alumni'`) admit verified alumni users
+   * (`users.is_verified_alumni = 1`) only; external members are never alumni
+   * and non-alumni users are rejected with `forbidden`.
+   */
   "event.register": method<P>({
-    auth: "members",
+    auth: "any",
     module: "events",
     async handler(p, ctx) {
       const t = await moduleTranslator(ctx, p, "events", FALLBACKS);
-      const memberId = ctx.session?.ownerId ?? "";
+      const session = ctx.session;
+      if (!session) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      const ownerId = session.ownerId;
+      const userId = session.scope === "users" ? ownerId : null;
+      const memberId = session.scope === "members" ? ownerId : null;
       const eventId = str(p, "eventId", 36);
       const tierId = optStr(p, "tierId", 36);
       const [event] = await ctx.db
-        .sql`SELECT id, slug, title, status, capacity FROM events WHERE id = ${eventId}`;
+        .sql`SELECT id, slug, title, status, audience, capacity FROM events WHERE id = ${eventId}`;
       if (!event) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
       if (event.status !== "published")
         throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.eventNotOpen));
+      if (event.audience === "alumni") {
+        const [alumnus] = await ctx.db.sql`SELECT is_verified_alumni FROM users WHERE id = ${ownerId}`;
+        const isAlumnus =
+          session.scope === "users" &&
+          alumnus !== undefined &&
+          Number((alumnus as Record<string, unknown>).is_verified_alumni) === 1;
+        if (!isAlumnus) throw new RpcError(RPC_ERRORS.forbidden, t.translate(EVENT_STRINGS.alumniOnly));
+      }
       const [duplicate] = await ctx.db.sql`SELECT id FROM tickets
-        WHERE event_id = ${eventId} AND member_id = ${memberId} AND status <> 'revoked'`;
+        WHERE event_id = ${eventId} AND status <> 'revoked'
+          AND ${userId !== null ? ctx.db.sql`user_id = ${userId}` : ctx.db.sql`member_id = ${memberId}`}`;
       if (duplicate) throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.alreadyRegistered));
       if (
         toNumber(event.capacity) <= 0 ||
@@ -288,13 +315,13 @@ export const eventMethods: RpcRegistry = {
       const now = toDbTime(new Date());
       await ctx.db.sql`INSERT INTO tickets (id, code, event_id, tier_id, user_id, member_id,
           hmac_signature, status, issued_at)
-        VALUES (${ticketId}, ${code}, ${eventId}, ${tierId}, NULL, ${memberId}, ${sig}, 'valid', ${now})`;
+        VALUES (${ticketId}, ${code}, ${eventId}, ${tierId}, ${userId}, ${memberId}, ${sig}, 'valid', ${now})`;
       await audit(ctx.db, {
-        actorUserId: null,
+        actorUserId: userId,
         action: "event.register",
         resourceType: "ticket",
         resourceId: ticketId,
-        after: { eventId, memberId, tierId },
+        after: { eventId, ownerScope: session.scope, userId, memberId, tierId },
         correlationId: ctx.correlationId,
         ip: ctx.ip,
       });
@@ -303,6 +330,7 @@ export const eventMethods: RpcRegistry = {
         eventId,
         eventSlug: String(event.slug),
         eventTitle: String(event.title),
+        ownerScope: session.scope,
         status: "valid",
         issuedAt: new Date(now.replace(" ", "T") + "Z").toISOString(),
         qr: { code, sig },

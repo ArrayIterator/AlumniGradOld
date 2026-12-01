@@ -46,13 +46,14 @@ async function insertEvent(
   startsAt: string,
   capacity = 100,
   status = "published",
+  audience = "public",
 ): Promise<string> {
   const id = newId();
   await db.sql`INSERT INTO events (id, slug, title, summary, starts_at, ends_at, venue, address,
       latitude, longitude, audience, capacity, status, cover_media_id, auto_certificate, created_at)
     VALUES (${id}, ${slug}, ${slug}, NULL, ${toDbTime(new Date(startsAt))},
     ${toDbTime(new Date(new Date(startsAt).getTime() + 2 * 60 * 60 * 1000))}, 'Hall', NULL,
-    NULL, NULL, 'public', ${capacity}, ${status}, NULL, 0, ${toDbTime(new Date())})`;
+    NULL, NULL, ${audience}, ${capacity}, ${status}, NULL, 0, ${toDbTime(new Date())})`;
   return id;
 }
 
@@ -182,11 +183,9 @@ describe("events catalogue and registration", () => {
     expect(page2.result.nextCursor).toBeNull();
   });
 
-  test("denies registration without a member session and check-in without the grant", async () => {
+  test("denies registration without any session", async () => {
     expect((await call("event.register", { eventId })).error?.code).toBe(RPC_ERRORS.unauthenticated);
-    expect((await call("event.register", { eventId }, plainUser)).error?.code).toBe(
-      RPC_ERRORS.unauthenticated,
-    );
+    // A users session is accepted too (dual-scope); covered in the suite below.
     const reg = await call("event.get", { slug: "reunion-2026" });
     expect(reg.error).toBeUndefined();
   });
@@ -199,6 +198,135 @@ describe("events catalogue and registration", () => {
       await settings.setModule("events", true);
     }
     expect((await call("event.list", {})).error).toBeUndefined();
+  });
+});
+
+describe("event.register dual-scope (users + members)", () => {
+  /** Creates a verified-alumni users session (`users.is_verified_alumni = 1`). */
+  const asVerifiedAlumni = async (username: string): Promise<Auth> => {
+    const id = await createUser(
+      db,
+      {
+        email: `${username}@nit.ac.id`,
+        username,
+        displayName: username,
+        password: PASSWORD,
+        status: "active",
+        roles: ["user"],
+      },
+      site,
+    );
+    await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${id}`;
+    const { token, session } = await createSession(db, "users", id, {
+      ip: "127.0.0.1",
+      userAgent: "test",
+    });
+    return { cookie: `ag_user=${token}`, csrf: session.csrfToken };
+  };
+
+  /** Dispatches with an explicit cookie header (for the both-cookies case). */
+  const callWithCookie = async (method: string, params: object, cookie: string, csrf: string) => {
+    const req = new Request(`${SITE_URL}/api/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, "x-csrf-token": csrf },
+    });
+    return (await dispatch(
+      merged,
+      { jsonrpc: "2.0", id: 1, method, params },
+      {
+        db,
+        config: loadConfig({ NODE_ENV: "test" }),
+        settings,
+        limiter: new MemoryRateLimiter(),
+        req,
+        ip: "127.0.0.1",
+        correlationId: "test",
+        site,
+        cookies: [],
+      },
+    )) as RpcBody;
+  };
+
+  test("registers a user and a member for the same event with distinct XOR owners", async () => {
+    const fresh = await insertEvent("dual-2026", "2026-12-20T01:00:00.000Z", 10);
+    const userReg = await call("event.register", { eventId: fresh }, plainUser);
+    expect(userReg.error).toBeUndefined();
+    expect(userReg.result.ownerScope).toBe("users");
+    expect(userReg.result.qr.sig).toMatch(/^[0-9a-f]{64}$/);
+    const [userTicket] = (await db.sql`SELECT user_id, member_id FROM tickets
+      WHERE id = ${userReg.result.ticketId}`) as Record<string, unknown>[];
+    expect(userTicket?.user_id).toBeString();
+    expect(userTicket?.member_id).toBeNull();
+    const memberReg = await call("event.register", { eventId: fresh }, memberA);
+    expect(memberReg.error).toBeUndefined();
+    expect(memberReg.result.ownerScope).toBe("members");
+    const [memberTicket] = (await db.sql`SELECT user_id, member_id FROM tickets
+      WHERE id = ${memberReg.result.ticketId}`) as Record<string, unknown>[];
+    expect(memberTicket?.user_id).toBeNull();
+    expect(memberTicket?.member_id).toBeString();
+    // The user's QR ticket verifies and checks in exactly like a member's.
+    const verify = await call("event.verify", {
+      code: userReg.result.qr.code,
+      sig: userReg.result.qr.sig,
+    });
+    expect(verify.result).toMatchObject({ valid: true, status: "valid" });
+  });
+
+  test("rejects unauthenticated registration on a fresh event", async () => {
+    const fresh = await insertEvent("dual-open-2026", "2026-12-20T01:00:00.000Z", 10);
+    expect((await call("event.register", { eventId: fresh })).error?.code).toBe(RPC_ERRORS.unauthenticated);
+  });
+
+  test("rejects duplicate registration per owner, but allows re-registration after revocation", async () => {
+    const fresh = await insertEvent("dual-dup-2026", "2026-12-20T01:00:00.000Z", 10);
+    const reg = await call("event.register", { eventId: fresh }, plainUser);
+    expect(reg.error).toBeUndefined();
+    expect((await call("event.register", { eventId: fresh }, plainUser)).error?.code).toBe(
+      RPC_ERRORS.conflict,
+    );
+    await db.sql`UPDATE tickets SET status = 'revoked' WHERE id = ${reg.result.ticketId}`;
+    expect((await call("event.register", { eventId: fresh }, plainUser)).error).toBeUndefined();
+  });
+
+  test("alumni-only event admits verified alumni only", async () => {
+    const fresh = await insertEvent("alumni-2026", "2026-12-21T01:00:00.000Z", 10, "published", "alumni");
+    expect((await call("event.register", { eventId: fresh }, memberA)).error?.code).toBe(
+      RPC_ERRORS.forbidden,
+    );
+    expect((await call("event.register", { eventId: fresh }, plainUser)).error?.code).toBe(
+      RPC_ERRORS.forbidden,
+    );
+    const alumnus = await asVerifiedAlumni("alumni1");
+    const reg = await call("event.register", { eventId: fresh }, alumnus);
+    expect(reg.error).toBeUndefined();
+    expect(reg.result.ownerScope).toBe("users");
+  });
+
+  test("capacity counts tickets from both scopes", async () => {
+    const fresh = await insertEvent("dual-cap-2026", "2026-12-22T01:00:00.000Z", 1);
+    expect((await call("event.register", { eventId: fresh }, plainUser)).error).toBeUndefined();
+    expect((await call("event.register", { eventId: fresh }, memberA)).error?.code).toBe(RPC_ERRORS.conflict);
+  });
+
+  test("a member cannot call users-only methods", async () => {
+    expect(
+      (await call("event.checkin", { code: "a".repeat(32), sig: "b".repeat(64) }, memberA)).error?.code,
+    ).toBe(RPC_ERRORS.unauthenticated);
+    expect((await call("user.list", {}, memberA)).error?.code).toBe(RPC_ERRORS.unauthenticated);
+  });
+
+  test("both cookies present: the session whose CSRF matches wins, owner is never mixed", async () => {
+    const fresh = await insertEvent("dual-both-2026", "2026-12-23T01:00:00.000Z", 10);
+    const both = `${plainUser.cookie}; ${memberA.cookie}`;
+    const asUser = await callWithCookie("event.register", { eventId: fresh }, both, plainUser.csrf);
+    expect(asUser.error).toBeUndefined();
+    expect(asUser.result.ownerScope).toBe("users");
+    const asMember = await callWithCookie("event.register", { eventId: fresh }, both, memberA.csrf);
+    expect(asMember.error).toBeUndefined();
+    expect(asMember.result.ownerScope).toBe("members");
+    const [rows] = await db.sql`SELECT COUNT(*) AS n FROM tickets
+      WHERE event_id = ${fresh} AND status <> 'revoked'`;
+    expect(Number((rows as Record<string, unknown>).n)).toBe(2);
   });
 });
 
