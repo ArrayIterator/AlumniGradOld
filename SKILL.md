@@ -1,0 +1,124 @@
+---
+name: alumnigrad-architect
+description: Core architecture, security invariants, database boundaries, theming rules, and coding standards for AlumniGrad (ArrayIterator/AlumniGrad). Always load and follow this skill before designing, scaffolding, or modifying any code, database schema, or UI in this repository.
+---
+
+# AlumniGrad — Architectural & Engineering Skill
+
+**Repository:** `https://github.com/ArrayIterator/AlumniGrad`  
+**Project:** AlumniGrad ("Alumni Grad - System To Connect Alumni & Educational Institution")
+
+---
+
+## 1. Execution Workflow & Pre-Implementation Gate
+1. **Inspect First:** Always inspect existing files, `package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
+2. **Phase 0 Gate (If Blueprint/Mockup Not Yet Approved):**
+   - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
+   - Once Phase 0 is approved, proceed directly to Phase 1 production implementation without re-asking.
+
+---
+
+## 2. Human-Crafted Code Quality, TSDoc & Testing Standards
+- **Idiomatic Human Engineering (Zero AI Slop):** Write clean, pragmatic, maintainable TypeScript. Never generate redundant wrapper layers, placeholder `TODO` stubs, or filler comments restating obvious syntax.
+- **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
+- **Strict TypeScript & Linting:** Enforce `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, consistent formatting (`biome.json`), and zero `any` leaks in public contracts.
+- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
+
+---
+
+## 3. Core Tech Stack & Rendering Architecture
+- **100% Bun Native Runtime & Bundler:** Run TypeScript directly (`bun --hot` in dev, zero server compile step) listening on TCP or Unix domain socket (`/dev/shm/alumnigrad.sock`) behind Nginx. **NEVER use Vite or Next.js.**
+- **Public Frontend Theme Engine (Handlebars `.hbs` + optional HTMX):**
+  - Themes live in `themes/<theme_slug>/` with compiled template caching in prod and hot-reload in dev.
+  - Enforce strict WordPress/Ghost-style **Template Hierarchy & Fallback Resolution**:
+    - `singular.hbs` *(Required)*: Base fallback for single post, page, or announcement.
+    - `post.hbs` *(Optional)*: Single article/post -> falls back to `singular.hbs`.
+    - `page.hbs` *(Optional)*: Single static page -> falls back to `singular.hbs`.
+    - `announcement.hbs` *(Optional)*: Single announcement -> falls back to `page.hbs` -> `singular.hbs`.
+    - `archive.hbs` *(Required)*: Category, tag, cohort, or post archive listing.
+    - `announcements.hbs` *(Optional)*: Announcements listing -> falls back to `archive.hbs`.
+    - `search.hbs` *(Required)*: Public search results page.
+    - `404.hbs` *(Required)*: Not found page.
+    - `404-search.hbs` *(Optional)*: Empty search view -> falls back to `404.hbs`.
+    - `maintenance.hbs` *(Required)*: Rendered with HTTP `503` when maintenance mode is active.
+    - `error.hbs` *(Required)*: Graceful HTTP `500` error page.
+  - Built-in helpers: `{{seo_head}}`, `{{asset}}`, `{{date_format}}`, `{{pagination}}`, `{{excerpt}}`, `{{theme_config}}` (injecting canonical URLs, Open Graph/Twitter meta, JSON-LD, and theme tokens).
+- **Interactive Dashboard & Member Portal (React 19 + Zustand + `BroadcastChannel`):**
+  - **React 19** (`hydrateRoot` + `renderToString`) bundled via `Bun.build()` + `bun-plugin-tailwind` (**Tailwind CSS v4**) into static `dist/client` files on disk for Nginx (never embedded into the server binary) + `react-icons` (`react-icons/lu`) + native system font stacks (no Google Fonts).
+  - **Zustand SSOT + Cross-Tab Sync:** Synced via `BroadcastChannel` named after `Bun.build` `define`-injected `BUILD_ID` (`<version>-<CSPRNG_hex>`) using categorized RPC commands as channel topics:
+    `{ state: "fetch" | "update" | "invalidate" | "error", cmd: "<domain>.<action>", type: "request" | "response" | "event", payload: any }`.
+- **Categorized JSON-RPC 2.0 (`/api/rpc`):**
+  - All RPC methods MUST follow `<domain>.<action>` naming (e.g., `user.me`, `user.detail`, `member.profile`, `article.list`, `article.save`, `media.list`, `agenda.upcoming`, `event.checkin`, `support.reply`, `invoice.create`, `search.global`, `module.toggle`).
+
+---
+
+## 4. Superadmin Governance, Appearance & Security Invariants
+- **Dual Identity Boundary (`users` vs `members`):**
+  - `users`: Internal staff, admins, editors, and verified alumni accessing `/<custom_panel_slug>` (`alumni_profiles`, dynamic RBAC roles & `resource:action` grants).
+  - `members`: Separate external/public accounts (`member_type`: `external`) outside the internal dashboard scope. Users can register as a member (`/portal/register`) via Email/Argon2id or OAuth connectors (`member_connections`) to access `/portal` (event QR tickets, certificates, support tickets, orders/invoices).
+  - Account statuses (both tables): `active`, `pending`, `suspended`, `banned`, `archived`, `trash`.
+- **Registration & Account Recovery Policy:**
+  - Independent toggles for `allow_user_registration` and `allow_member_registration`, plus `default_registration_status` (`pending` or `active`).
+  - Toggle `allow_password_reset` supporting **Expiring Single-Use Email Reset Tokens** (`password_resets` with hashed tokens, invalidating active sessions upon reset) AND **WebAuthn Passkey Account Recovery**.
+- **Site URL & Host Routing Enforcement:**
+  - Configure `site_url` (supporting custom ports) and `host_mode`: `force_redirect` (301/308 redirect non-canonical host/port to `site_url`) vs `allow_any` (mockup/multi-host mode).
+  - **Mandatory UI Rule:** Changing `site_url` or enabling `allow_any` MUST display a **Security Risk Warning Confirmation Modal** before saving.
+- **Dynamic Custom Panel Base Path:**
+  - Default `/dashboard`, runtime-configurable by `superadmin` validated strictly against `/^(?=.{3,32}$)[a-z0-9]+(-[a-z0-9]+)*$/` (blocking reserved system routes like `api`, `oauth`, `portal`, `attachments`, `assets`).
+- **Color Scheme Policy (`dark` / `light` / `system`):**
+  - Superadmin sets `theme_policy` (`all_enabled` | `dark_only` | `light_only`) and `default_theme` (`dark` | `light` | `system`). Inject an anti-FOUC inline script in SSR HTML.
+- **Cryptographic & Network Hardening:**
+  - **Argon2id** via `Bun.password`: default `20480` KiB (20MB) memory, parallelism `2`; enforce minimum `8192` KiB (8MB) memory, parallelism `1`.
+  - **MFA & OAuth 2.0 Server:** TOTP (`otpauth` + hashed backup codes), WebAuthn Passkeys, Social Connectors (`Google`, `LinkedIn`, `GitHub`, `Microsoft`), and built-in OAuth 2.0 Authorization Server (Auth Code + PKCE & Client Credentials) with a **structured OAuth Login & Consent Screen Customizer** (safe branding/logo/colors/scope descriptions only; never unsafe free-form HTML injection).
+  - **Rate Limiting & Headers:** Sliding-window/token-bucket rate limiter (Redis/Memcached with in-memory fallback) honoring `CF-Connecting-IP` / `X-Forwarded-For`, strict CSP/CSRF checks, and immutable `audit_logs`.
+
+---
+
+## 5. WordPress-Style Media Library, Chunked Upload & Scoped Image Resize
+- **Chunked Upload (`/api/upload/init`, `/api/upload/chunk`, `/api/upload/complete`):** Superadmin-configurable `chunk_size` and `max_file_size`, MIME sniffing, and byte-size integrity checks.
+- **Client-Side JS Resizer (`src/client/lib/image-resizer.ts`):** `OffscreenCanvas` / `createImageBitmap` pre-resize before chunking (bypassed for certificate templates).
+- **Article-Only Server-Side `sharp` (`libvips`) Optimization:**
+  - Execute server-side `sharp` resizing **ONLY when upload context is `article`** (never alter certificate templates, raw attachments, or documents).
+  - Initialize globally with `sharp.cache(false)` and `sharp.concurrency(1)`. Process strictly via **disk file paths** (`sharp(inputPath, { sequentialRead: true, limitInputPixels: 40_000_000 })`, never `Buffer` in JS heap) inside a bounded queue (max 2 concurrent jobs), calling `.rotate()` to auto-orient and strip EXIF GPS data, outputting WebP variants (`thumb` 320px, `medium` 960px).
+- **Storage Layout & Access Control (`/attachments/*`):**
+  - Disk path: `storage/uploads/<pub|priv>/YYYY/MM/DD/<media_type>/<uuidv7>.<ext>` where `<media_type>` is strictly `documents`, `images`, or `attachments`.
+  - `media` table: `id` (UUIDv7), `name` (original filename), `alt_text`, `path`, `variants`, `media_type`, `upload_context`, `is_pub`, `mime_type`, `size`, `uploader_id`, `created_at`.
+  - Serving `/attachments/<pub|priv>/YYYY/MM/DD/<media_type>/<uuidv7>.<ext>`:
+    - Support `?variant=thumb|medium` for article images.
+    - If `is_pub === true` in DB (even if stored under `priv/`), serve directly (`inline`, supporting Nginx `X-Accel-Redirect`).
+    - If `is_pub === false`, require valid expiring `?key=<jwt_or_hmac_token>` (`media_id` + `exp`), returning `403 Forbidden` otherwise.
+    - If `?download=1`, set `Content-Disposition: attachment; filename="<sanitized_original_name>"` from DB `name`.
+
+---
+
+## 6. Database Portability, Infrastructure Providers & Observability
+- **Multi-Database Support:** Portable query adapter & migrations supporting **MySQL/MariaDB**, **PostgreSQL**, and **SQLite** (`bun:sqlite`) with explicit `FOREIGN KEY` constraints (`ON DELETE` policies) and optimal composite/FULLTEXT/cursor-pagination indexes.
+- **GeoIP MMDB Provider Manager:** MaxMind-compatible `.mmdb` reader (`maxmind` / `mmdb-lib`) with admin-configurable providers (`direct_url` or `api` with custom auth headers/query params and atomic hot-swap).
+- **Geocoding Provider Registry:** Built-in presets (**Nominatim Public** without key with enforced `User-Agent` + 1 req/s throttle, **Nominatim Key/Self-Hosted**, **Google Maps**, **Mapbox**) + **Custom Geocoding Provider** with configurable URL templates, headers, and JSON dot-path parsers (`lat_path`, `lng_path`, `formatted_address_path`, `city_path`, `country_path`).
+- **Outbound Email Providers:** Direct SMTP (TLS/STARTTLS, custom auth) + API drivers (**SendGrid**, **Brevo**, **Resend**, **Amazon SES**) with test-send endpoint.
+- **System Logs & Observability:** Non-blocking structured logging (`system_error_logs`, `http_access_logs`, `audit_logs`, `mcp_execution_logs`) with retention rules, GeoIP enrichment, stack trace inspector, and CSV/JSON export.
+
+---
+
+## 7. Core Features, Dynamic MCP Server & Toggleable Modules
+- **Core Features (Always On):**
+  1. **Articles, Pages & In-Page Quill.js Editor:** Distraction-free in-page editor + floating Quill toolbar + WordPress-style Media Picker Modal (`context: "article"`, never raw base64) + **Live `.hbs` Theme Preview** + contribution workflow (`draft` -> `pending_review` -> `published`).
+  2. **Directory & Social Connectors:** Verified alumni (`users`), external members (`members`), custom roles/grants, and social profile badges.
+  3. **Email Newsletter System:** Drag-and-drop JSON-to-HTML email builder, segmentation, open/click tracking, and queue dispatch.
+  4. **Landing Page Builder:** Drag-and-drop section/block JSON schema builder rendered via active `.hbs` theme / SSR.
+  5. **Announcements:** Targeted institutional broadcasts (`announcements.hbs` / `announcement.hbs`).
+  6. **Reporting, System Logs & First-Party Analytics:** Privacy-friendly `analytics_daily` aggregation, interactive charts, log reporting, and CSV/XLSX/JSON exports.
+- **Dynamic MCP Server (`/api/mcp`):**
+  - Streamable HTTP/SSE MCP server secured by built-in OAuth 2.0.
+  - **Custom MCP Declarations (`mcp_declarations`):** Superadmin can dynamically register custom Tools, Resources, and Prompts via JSON Schema bound to internal `<domain>.<action>` RPC methods, parameterized read-only SQL templates, or webhooks.
+  - **Custom MCP Rules (`mcp_rules`):** Enforce per-tool/per-client RBAC grants, AI rate limits, PII field masking, and human-in-the-loop approval queues.
+- **Runtime Toggleable Modules (DB-driven enable/disable without server restart):**
+  7. `ai-mcp`: Chrome Built-in AI (**Gemini Nano** / `LanguageModel` API) client assistant + MCP Chat UI.
+  8. `forum`: Categories, nested threads, cursor pagination, and SSE live notifications.
+  9. `agenda`: Institutional/academic calendar & recurring schedule module (distinct from ticketed events) with monthly/list views and `.ics` export.
+  10. `events`: Public/alumni/member events (with Geocoding venue picker), HMAC-signed QR tickets (`qrcode` SVG/PNG), browser camera QR scanner (`BarcodeDetector` + `@zxing/browser` fallback), and public verification endpoint.
+  11. `certificates`: Drag-and-drop X/Y coordinate JSON canvas editor (`{{participant_name}}`, `{{event_title}}`, `{{cert_no}}`, `{{qr_code}}`) + server PDF generator (`pdf-lib`).
+  12. `support`: Helpdesk ticketing for `members` & `users` with `support_categories`, priority/SLA tracking, agent assignment, and optional relational links to `event_id` or `product_id` / `invoice_id`.
+  13. `commerce`: Products catalog (`products`), orders (`orders`), sequential itemized invoices (`invoices` + `pdf-lib` PDF export), and payments (`payments`).
+  14. `careers`: Alumni job board, business directory, and mentorship matching.
+  15. `campaigns`: Scholarship & endowment fundraising drives with donor receipts.
