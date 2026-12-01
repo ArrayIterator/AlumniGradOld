@@ -38,7 +38,7 @@ export async function createUser(db: Db, input: NewUser, settings: Settings): Pr
   const roles: { id: string; slug: string }[] = input.roles.length
     ? await db.sql`SELECT id, slug FROM roles WHERE slug IN ${db.sql(input.roles)}`
     : [];
-  if (roles.length !== new Set(input.roles).size)
+  if (roles.length !== new Set(input.roles).size || roles.some((r) => !input.roles.includes(r.slug)))
     throw new RpcError(RPC_ERRORS.invalidParams, "Unknown role", { field: "roles" });
   const id = newId();
   const hash = await hashPassword(input.password, settings);

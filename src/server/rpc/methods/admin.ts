@@ -54,7 +54,9 @@ export const adminMethods: RpcRegistry = {
     auth: "users",
     grant: "user:create",
     async handler(p, ctx) {
-      const roles = Array.isArray(p.roles) ? p.roles.map(String) : ["user"];
+      const roles = Array.isArray(p.roles) ? p.roles.map((r) => String(r).trim().toLowerCase()) : ["user"];
+      if (roles.some((r) => !/^[a-z0-9-]{1,64}$/.test(r)))
+        throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: roles", { field: "roles" });
       if (roles.includes("superadmin") && !ctx.grants.has("*"))
         throw new RpcError(RPC_ERRORS.forbidden, "Only a superadmin can grant superadmin");
       const input = {
