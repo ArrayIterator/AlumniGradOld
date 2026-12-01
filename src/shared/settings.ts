@@ -2,6 +2,7 @@
  * Superadmin-governed settings and runtime modules: the typed contract shared by the server
  * (persisted in the `settings` / `modules` tables) and the dashboard client.
  */
+import { isLocale, validateLocales } from "./i18n";
 import { type ColorScheme, type ThemePolicy, validateArgon2id, validatePanelSlug } from "./policy";
 
 /** Runtime-toggleable feature modules (`modules.module_key`). */
@@ -30,12 +31,18 @@ export interface NavigationItem {
   url: string;
 }
 
+/** How a public request picks its locale (SKILL.md §3 Locale Routing Governance). */
+export type LocaleRoutingMode = "default_only" | "cookie_header" | "prefix_optional";
+
 /** Superadmin-governed settings. Persisted one row per key in `settings` (snake_case keys, JSON values). */
 export interface Settings {
   siteName: string;
   siteShortName: string;
   siteTagline: string;
   siteLanguage: string;
+  /** Locales offered by the locale switcher; always includes {@link Settings.siteLanguage}. */
+  enabledLocales: string[];
+  localeRoutingMode: LocaleRoutingMode;
   siteUrl: string;
   hostMode: "force_redirect" | "allow_any";
   panelSlug: string;
@@ -61,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   siteShortName: "NIT",
   siteTagline: "Connecting 48,000 alumni across 62 countries",
   siteLanguage: "en",
+  enabledLocales: ["en", "id"],
+  localeRoutingMode: "cookie_header",
   siteUrl: "https://alumni.nit.ac.id",
   hostMode: "force_redirect",
   panelSlug: "dashboard",
@@ -154,6 +163,12 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
     typeof v === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(v)
       ? null
       : "Must be a language tag like en or id.",
+  enabledLocales: (v) => {
+    if (!Array.isArray(v) || v.some((tag) => !isLocale(tag))) return "Must be a list of language tags.";
+    const error = validateLocales(v as string[]);
+    return error;
+  },
+  localeRoutingMode: oneOf("default_only", "cookie_header", "prefix_optional"),
   siteUrl: validateSiteUrl,
   hostMode: oneOf("force_redirect", "allow_any"),
   panelSlug: (v) => (typeof v === "string" ? validatePanelSlug(v) : "Must be a slug."),
@@ -173,6 +188,22 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
     typeof v === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) ? null : "Must be a theme slug.",
   publicNavigation: navigation,
 };
+
+/**
+ * Cross-field rules applied after {@link SETTING_VALIDATORS}. The site (default) locale must stay
+ * enabled so the fallback layer of the dictionary hierarchy always resolves; `current` is the
+ * persisted settings used to fill in fields the patch does not change.
+ */
+export function settingsPatchErrors(
+  patch: Partial<Settings>,
+  current: Settings = DEFAULT_SETTINGS,
+): Partial<Record<keyof Settings, string>> {
+  const defaultLocale = patch.siteLanguage ?? current.siteLanguage;
+  const locales = patch.enabledLocales ?? current.enabledLocales;
+  if (!locales.includes(defaultLocale))
+    return { enabledLocales: `The site language "${defaultLocale}" must stay enabled.` };
+  return {};
+}
 
 /** Result of {@link validateSettingsPatch}. */
 export interface SettingsPatchResult {

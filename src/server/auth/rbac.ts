@@ -15,6 +15,7 @@ export const RESOURCE_ACTIONS: Record<string, readonly string[]> = {
   support: ["read", "reply", "assign"],
   invoice: ["read", "create", "void"],
   settings: ["read", "update"],
+  translation: ["read", "update"],
   module: ["toggle"],
   log: ["read", "export"],
   mcp: ["manage", "execute"],
@@ -45,6 +46,8 @@ export const SYSTEM_ROLES: Record<string, { name: string; grants: readonly strin
       "agenda:read",
       "agenda:create",
       "agenda:update",
+      "translation:read",
+      "translation:update",
     ],
   },
   author: {

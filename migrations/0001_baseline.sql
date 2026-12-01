@@ -31,6 +31,7 @@ CREATE TABLE users (
   city              VARCHAR(120),
   country_code      CHAR(2),
   color_scheme      VARCHAR(8)   NOT NULL DEFAULT 'system' CHECK (color_scheme IN ('light', 'dark', 'system')),
+  preferred_locale  VARCHAR(11),
   last_seen_at      TIMESTAMP,
   created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -46,6 +47,7 @@ CREATE TABLE members (
   password_hash     VARCHAR(255),
   status            VARCHAR(16)  NOT NULL DEFAULT 'pending'
                     CHECK (status IN ('active', 'pending', 'suspended', 'banned', 'archived', 'trash')),
+  preferred_locale  VARCHAR(11),
   email_verified_at TIMESTAMP,
   created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP

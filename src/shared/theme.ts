@@ -95,9 +95,34 @@ export interface ThemeContext {
   };
   /** Per-response CSP nonce applied to inline scripts emitted by `seo_head`. */
   csp_nonce?: string;
+  /** Active request locale (i18n). */
+  locale?: string;
+  /** Locales offered by the switcher with their canonical URLs for hreflang alternates. */
+  locales?: { code: string; label: string; url: string }[];
   template?: string;
   [key: string]: unknown;
 }
+
+/** English display names for common language tags; falls back to the tag itself. */
+export const LOCALE_LABELS: Record<string, string> = {
+  en: "English",
+  id: "Bahasa Indonesia",
+  ar: "العربية",
+  de: "Deutsch",
+  es: "Español",
+  fr: "Français",
+  it: "Italiano",
+  ja: "日本語",
+  ko: "한국어",
+  ms: "Bahasa Melayu",
+  nl: "Nederlands",
+  pt: "Português",
+  ru: "Русский",
+  zh: "中文",
+};
+
+/** Human-readable name of a locale tag for switcher UIs. */
+export const localeLabel = (tag: string): string => LOCALE_LABELS[tag] ?? tag;
 
 /**
  * Resolves which template file renders a view.
