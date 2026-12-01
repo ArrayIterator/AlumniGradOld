@@ -21,12 +21,14 @@ export interface RateLimiter {
 export class MemoryRateLimiter implements RateLimiter {
   #hits = new Map<string, number[]>();
   #lastSweep = 0;
+  #longestWindow = 0;
 
   constructor(private readonly now: () => number = Date.now) {}
 
   hit(key: string, limit: number, windowMs: number): RateDecision {
     const now = this.now();
-    this.#sweep(now, windowMs);
+    this.#longestWindow = Math.max(this.#longestWindow, windowMs);
+    this.#sweep(now);
     const recent = (this.#hits.get(key) ?? []).filter((t) => t > now - windowMs);
     if (recent.length >= limit) {
       this.#hits.set(key, recent);
@@ -38,10 +40,11 @@ export class MemoryRateLimiter implements RateLimiter {
     return { allowed: true, remaining: limit - recent.length, retryAfter: 0 };
   }
 
-  #sweep(now: number, windowMs: number): void {
+  #sweep(now: number): void {
     if (now - this.#lastSweep < 60_000) return;
     this.#lastSweep = now;
-    for (const [key, times] of this.#hits) if ((times.at(-1) ?? 0) <= now - windowMs) this.#hits.delete(key);
+    const cutoff = now - this.#longestWindow;
+    for (const [key, times] of this.#hits) if ((times.at(-1) ?? 0) <= cutoff) this.#hits.delete(key);
   }
 }
 
