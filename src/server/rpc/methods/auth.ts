@@ -11,6 +11,7 @@ import {
   type SessionScope,
   safeEqual,
 } from "../../auth/sessions";
+import { toDbTime } from "../../db";
 import { method, RPC_ERRORS, type RpcContext, RpcError, type RpcRegistry, readCookie } from "../core";
 import { email, oneOf, optStr, str } from "../params";
 
@@ -33,23 +34,44 @@ function limit(ctx: RpcContext, key: string, max: number) {
     });
 }
 
-async function describe(ctx: RpcContext, scope: SessionScope, ownerId: string) {
+/**
+ * Describes the owner of a session for `auth.session` / `user.me` / `member.profile`.
+ * Personal `timezone` / `preferred_locale` fall back to the institutional defaults
+ * in code when the row stores NULL (migration 0002 columns are nullable-with-default).
+ * @throws when the owner row no longer exists.
+ */
+export async function describeAccount(ctx: RpcContext, scope: SessionScope, ownerId: string) {
   if (scope === "users") {
     const [u] = await ctx.db
-      .sql`SELECT id, email, username, display_name, color_scheme FROM users WHERE id = ${ownerId}`;
+      .sql`SELECT id, email, username, display_name, color_scheme, timezone, preferred_locale FROM users WHERE id = ${ownerId}`;
+    if (!u) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
     return {
       id: u.id,
       email: u.email,
       username: u.username,
       displayName: u.display_name,
       colorScheme: u.color_scheme,
+      timezone: (u.timezone as string | null) ?? ctx.site.defaultTimezone,
+      preferredLocale: (u.preferred_locale as string | null) ?? ctx.site.defaultLocale,
       roles: await loadRoles(ctx.db, ownerId),
       grants: [...(await loadGrants(ctx.db, ownerId))].sort(),
     };
   }
   const [m] = await ctx.db
-    .sql`SELECT id, email, display_name, organization FROM members WHERE id = ${ownerId}`;
-  return { id: m.id, email: m.email, displayName: m.display_name, organization: m.organization };
+    .sql`SELECT id, email, display_name, organization, timezone, preferred_locale FROM members WHERE id = ${ownerId}`;
+  if (!m) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
+  return {
+    id: m.id,
+    email: m.email,
+    displayName: m.display_name,
+    organization: m.organization,
+    timezone: (m.timezone as string | null) ?? ctx.site.defaultTimezone,
+    preferredLocale: (m.preferred_locale as string | null) ?? ctx.site.defaultLocale,
+  };
+}
+
+async function describe(ctx: RpcContext, scope: SessionScope, ownerId: string) {
+  return describeAccount(ctx, scope, ownerId);
 }
 
 /** Authentication methods. */
@@ -72,7 +94,7 @@ export const authMethods: RpcRegistry = {
       });
       ctx.cookies.push(sessionCookie(ctx, scope, token, SESSION_TTL_MS));
       if (scope === "users") {
-        await ctx.db.sql`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ${ownerId}`;
+        await ctx.db.sql`UPDATE users SET last_seen_at = ${toDbTime(new Date())} WHERE id = ${ownerId}`;
         await audit(ctx.db, {
           actorUserId: ownerId,
           action: "auth.login",

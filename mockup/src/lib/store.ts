@@ -16,6 +16,7 @@ import {
   type SupportTicket,
   supportTickets as supportFixtures,
 } from "./fixtures";
+import { resetTranslation as resetTranslationOverrides } from "./i18n";
 import type { ColorScheme, ThemePolicy } from "./policy";
 import { resolveSchemePolicy } from "./policy";
 
@@ -36,8 +37,41 @@ export interface Toast {
   message: string;
 }
 
+/** Locale routing mode (`locale_routing_mode` in the Phase 1 settings contract). */
+export type LocaleRoutingMode = "prefix_optional" | "cookie_header";
+
+/**
+ * Institutional locale & timezone preferences. Mirrors the shared `Settings`
+ * contract (`defaultTimezone`, `defaultLocale`, `enabledLocales`,
+ * `localeRoutingMode` in `src/shared/settings.ts`, persisted as
+ * `default_timezone`, `default_locale`, `enabled_locales` and
+ * `locale_routing_mode` settings rows); the mockup keeps a separate copy so the
+ * Timezone page can draft changes before they are saved to `Settings`.
+ */
+export interface LocaleSettings {
+  defaultTimezone: string;
+  defaultLocale: string;
+  enabledLocales: string[];
+  localeRoutingMode: LocaleRoutingMode;
+  /** Per-user override; `null` means "use the institutional default". */
+  userTimezoneOverride: string | null;
+}
+
+export const DEFAULT_LOCALE_SETTINGS: LocaleSettings = {
+  defaultTimezone: "Asia/Jakarta",
+  defaultLocale: "id",
+  enabledLocales: ["id", "en"],
+  localeRoutingMode: "prefix_optional",
+  userTimezoneOverride: null,
+};
+
+/** DB translation overrides: `overrides[sourceKey][locale] = translated string`. */
+export type TranslationOverrides = Record<string, Partial<Record<string, string>>>;
+
 interface MockupState {
   settings: Settings;
+  localeSettings: LocaleSettings;
+  translationOverrides: TranslationOverrides;
   colorScheme: ColorScheme;
   modules: Record<ModuleKey, boolean>;
   sidebarCollapsed: boolean;
@@ -47,6 +81,15 @@ interface MockupState {
   mcpDeclarations: McpDeclaration[];
   toasts: Toast[];
   updateSettings: (patch: Partial<Settings>) => void;
+  updateLocaleSettings: (patch: Partial<LocaleSettings>) => void;
+  saveTranslation: (sourceKey: string, locale: string, value: string) => void;
+  /**
+   * Deletes a row's DB override(s) so it renders from its bundle default again.
+   * The key itself is never deleted. `locale` narrows the reset to one locale.
+   */
+  resetTranslation: (sourceKey: string, locale?: string) => void;
+  /** Deletes every DB translation override; all keys fall back to bundle defaults. */
+  resetAllTranslations: () => void;
   setColorScheme: (scheme: ColorScheme) => void;
   toggleModule: (key: ModuleKey) => void;
   toggleSidebar: () => void;
@@ -63,8 +106,15 @@ interface MockupState {
 
 export { DEFAULT_SETTINGS };
 
+/**
+ * `BUILD_ID` is injected by `Bun.build` `define` in the browser bundle; outside a
+ * build (tests, SSR) it is undeclared, so fall back to a stable dev id instead
+ * of throwing at module load.
+ */
+const BUILD_ID_VALUE = typeof BUILD_ID === "string" ? BUILD_ID : "dev";
+
 const channel =
-  typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`alumnigrad:${BUILD_ID}`) : null;
+  typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`alumnigrad:${BUILD_ID_VALUE}`) : null;
 
 function broadcast(cmd: string, payload: unknown): void {
   const msg: SyncEnvelope = { state: "update", cmd, type: "event", payload };
@@ -78,6 +128,8 @@ export const useStore = create<MockupState>()(
   persist(
     (set, get) => ({
       settings: DEFAULT_SETTINGS,
+      localeSettings: DEFAULT_LOCALE_SETTINGS,
+      translationOverrides: {},
       colorScheme: "system",
       modules: DEFAULT_MODULES,
       sidebarCollapsed: false,
@@ -89,6 +141,36 @@ export const useStore = create<MockupState>()(
       updateSettings: (patch) => {
         set({ settings: { ...get().settings, ...patch } });
         broadcast("settings.update", patch);
+      },
+      updateLocaleSettings: (patch) => {
+        const localeSettings = { ...get().localeSettings, ...patch };
+        // Keep the shared Settings contract in sync: default_locale mirrors siteLanguage.
+        const settings =
+          patch.defaultLocale !== undefined
+            ? { ...get().settings, siteLanguage: patch.defaultLocale }
+            : get().settings;
+        set({ localeSettings, settings });
+        broadcast("locale.switch", localeSettings);
+      },
+      saveTranslation: (sourceKey, locale, value) => {
+        const prev = get().translationOverrides[sourceKey] ?? {};
+        set({
+          translationOverrides: {
+            ...get().translationOverrides,
+            [sourceKey]: { ...prev, [locale]: value },
+          },
+        });
+        broadcast("translation.save", { sourceKey, locale, value });
+      },
+      resetTranslation: (sourceKey, locale) => {
+        set({
+          translationOverrides: resetTranslationOverrides(get().translationOverrides, sourceKey, locale),
+        });
+        broadcast("translation.reset", { sourceKey, locale: locale ?? null });
+      },
+      resetAllTranslations: () => {
+        set({ translationOverrides: {} });
+        broadcast("translation.reset", { all: true });
       },
       setColorScheme: (colorScheme) => {
         set({ colorScheme });
@@ -165,7 +247,9 @@ export const useStore = create<MockupState>()(
 );
 
 channel?.addEventListener("message", (e: MessageEvent<SyncEnvelope>) => {
-  if (e.data?.state === "update") void useStore.persist.rehydrate();
+  // `persist` is absent when storage is unavailable (SSR/tests): the
+  // middleware early-returns without it, so rehydrate must be optional.
+  if (e.data?.state === "update") void useStore.persist?.rehydrate();
 });
 
 /** Resolves the effective scheme in the browser (see {@link resolveSchemePolicy}). */

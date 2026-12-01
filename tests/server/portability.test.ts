@@ -26,7 +26,7 @@ for (const [name, url] of targets) {
             ? await db.sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()`
             : await db.sql`SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()`;
         for (const { name: table } of tables) await db.sql.unsafe(`DROP TABLE IF EXISTS ${table} CASCADE`);
-        expect(await migrate(db)).toEqual(["0001"]);
+        expect(await migrate(db)).toEqual(["0001", "0002"]);
         expect(await pendingMigrations(db)).toEqual([]);
         await seed(db);
         await seed(db);

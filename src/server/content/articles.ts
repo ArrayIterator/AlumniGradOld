@@ -29,6 +29,10 @@ export interface Article {
   noindex: boolean;
   publishedAt: string | null;
   updatedAt: string | null;
+  /** Cover media id (`articles.cover_media_id`), or `null`. */
+  coverMediaId: string | null;
+  /** Public attachment URL of the cover, or `null` when there is none or it is private. */
+  cover: string | null;
   url: string;
 }
 
@@ -37,7 +41,9 @@ export const articleUrl = (type: ArticleType, slug: string): string =>
   type === "announcement" ? `/announcements/${slug}` : `/${type}/${slug}`;
 
 const SELECT = (db: Db) => db.sql`
-  SELECT a.*, u.display_name AS author_name FROM articles a LEFT JOIN users u ON u.id = a.author_id`;
+  SELECT a.*, u.display_name AS author_name, m.storage_path AS cover_path, m.is_public AS cover_is_public
+  FROM articles a LEFT JOIN users u ON u.id = a.author_id
+  LEFT JOIN media m ON m.id = a.cover_media_id`;
 
 function toArticle(r: Record<string, unknown>): Article {
   const type = r.article_type as ArticleType;
@@ -58,6 +64,12 @@ function toArticle(r: Record<string, unknown>): Article {
     noindex: Number(r.noindex) === 1,
     publishedAt: fromDbTime(r.published_at),
     updatedAt: fromDbTime(r.updated_at),
+    coverMediaId: (r.cover_media_id as string | null) ?? null,
+    // Private covers are never exposed to the public: only public media get a URL.
+    cover:
+      (r.cover_path as string | null) !== null && Number(r.cover_is_public) === 1
+        ? `/attachments/${String(r.cover_path)}`
+        : null,
     url: articleUrl(type, slug),
   };
 }
@@ -89,6 +101,22 @@ export async function searchPublic(db: Db, term: string, limit = 20): Promise<Ar
     AND (LOWER(a.title) LIKE ${pattern} ESCAPE '!' OR LOWER(a.body) LIKE ${pattern} ESCAPE '!')
     ORDER BY a.published_at DESC LIMIT ${limit}`;
   return (rows as Record<string, unknown>[]).map(toArticle);
+}
+
+/** Paginated variant of {@link searchPublic}, with a total for the search view's pagination. */
+export async function searchPublicPage(
+  db: Db,
+  term: string,
+  limit: number,
+  offset = 0,
+): Promise<{ items: Article[]; total: number }> {
+  const pattern = `%${likeEscape(term.toLowerCase())}%`;
+  const where = db.sql`WHERE ${visible(db)}
+    AND (LOWER(a.title) LIKE ${pattern} ESCAPE '!' OR LOWER(a.body) LIKE ${pattern} ESCAPE '!')`;
+  const rows = await db.sql`${SELECT(db)} ${where}
+    ORDER BY a.published_at DESC LIMIT ${limit} OFFSET ${offset}`;
+  const [count] = await db.sql`SELECT COUNT(*) AS n FROM articles a ${where}`;
+  return { items: (rows as Record<string, unknown>[]).map(toArticle), total: toNumber(count?.n) };
 }
 
 /** Panel listing filters. */

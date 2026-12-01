@@ -32,20 +32,31 @@ export const adminMethods: RpcRegistry = {
         .sql`SELECT id, email, username, display_name, status, is_verified_alumni, cohort_year, last_seen_at, created_at
         FROM users ${where} ORDER BY created_at DESC, id DESC LIMIT ${limit} OFFSET ${offset}`;
       const [count] = await ctx.db.sql`SELECT COUNT(*) AS n FROM users ${where}`;
-      const items = await Promise.all(
-        (rows as Record<string, unknown>[]).map(async (r) => ({
-          id: r.id,
-          email: r.email,
-          username: r.username,
-          displayName: r.display_name,
-          status: r.status,
-          verifiedAlumni: Number(r.is_verified_alumni) === 1,
-          cohortYear: r.cohort_year === null ? null : Number(r.cohort_year),
-          roles: await loadRoles(ctx.db, String(r.id)),
-          lastSeenAt: fromDbTime(r.last_seen_at),
-          createdAt: fromDbTime(r.created_at),
-        })),
-      );
+      // Roles in one query for the whole page (not one per row): the IN list is
+      // bound as an array parameter, which Bun.SQL expands portably.
+      const ids = (rows as Record<string, unknown>[]).map((r) => String(r.id));
+      const rolesByUser = new Map<string, string[]>();
+      if (ids.length > 0) {
+        const roleRows: { user_id: string; slug: string }[] = await ctx.db
+          .sql`SELECT ur.user_id, r.slug FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id IN ${ctx.db.sql(ids)} ORDER BY r.slug`;
+        for (const row of roleRows) {
+          const list = rolesByUser.get(row.user_id) ?? [];
+          list.push(row.slug);
+          rolesByUser.set(row.user_id, list);
+        }
+      }
+      const items = (rows as Record<string, unknown>[]).map((r) => ({
+        id: r.id,
+        email: r.email,
+        username: r.username,
+        displayName: r.display_name,
+        status: r.status,
+        verifiedAlumni: Number(r.is_verified_alumni) === 1,
+        cohortYear: r.cohort_year === null ? null : Number(r.cohort_year),
+        roles: rolesByUser.get(String(r.id)) ?? [],
+        lastSeenAt: fromDbTime(r.last_seen_at),
+        createdAt: fromDbTime(r.created_at),
+      }));
       return { items, total: toNumber(count?.n) };
     },
   }),

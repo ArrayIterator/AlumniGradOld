@@ -1,6 +1,6 @@
 import { LuExternalLink, LuGraduationCap, LuRotateCcw } from "react-icons/lu";
 import { Button, Card } from "../../components/ui";
-import { articles, users } from "../../lib/fixtures";
+import { articles, members, users } from "../../lib/fixtures";
 import { PANEL_NAV } from "../../lib/panel-nav";
 import { Link } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -46,10 +46,24 @@ export function Screens() {
         ...PANEL_NAV.map((n): [string, string] => [n.label, `/${slug}${n.path}`]),
         ["Article editor", `/${slug}/articles/${articles[0]?.id}`],
         ["New article", `/${slug}/articles/new`],
+        ["Page detail", `/${slug}/pages/${articles.find((a) => a.type === "page")?.id}`],
+        [
+          "Announcement detail",
+          `/${slug}/announcements/${articles.find((a) => a.type === "announcement")?.id}`,
+        ],
         ["User profile", `/${slug}/users/${users[0]?.id}`],
+        ["Member detail", `/${slug}/members/${members[0]?.id}`],
+        ["Forum thread", `/${slug}/forum/ft_1`],
+        ["Job detail", `/${slug}/careers/job_1`],
+        ["Agenda detail", `/${slug}/agenda/agd_1`],
         ["Event detail", `/${slug}/events/evt_1`],
+        ["Certificate detail", `/${slug}/certificates/crt_1`],
         ["Support thread", `/${slug}/support/sup_1`],
+        ["Order detail", `/${slug}/commerce/orders/ord_1`],
+        ["Campaign detail", `/${slug}/campaigns/cmp_1`],
         ["Invoice", `/${slug}/commerce/invoices/inv_1`],
+        ["Translations & i18n", `/${slug}/translations`],
+        ["Timezone & ISO", `/${slug}/timezone`],
       ],
     },
   ];

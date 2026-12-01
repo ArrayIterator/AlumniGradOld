@@ -199,7 +199,8 @@ describe("json-rpc", () => {
     const ok = await app.rpc("setting.update", { patch: { siteName: "NIT Alumni" } }, admin);
     expect(ok.body.result.siteName).toBe("NIT Alumni");
     const log = await app.rpc("audit.list", { resourceType: "settings" }, admin);
-    expect(log.body.result[0]).toMatchObject({
+    expect(log.body.result.total).toBeGreaterThanOrEqual(1);
+    expect(log.body.result.items[0]).toMatchObject({
       action: "setting.update",
       before: { siteName: expect.any(String) },
       after: { siteName: "NIT Alumni" },
@@ -221,7 +222,7 @@ describe("json-rpc", () => {
     expect(home).not.toContain("/events?when=soon");
     await app.rpc("module.toggle", { key: "events", enabled: true }, admin);
     const events = await (await app.get("/events")).text();
-    expect(events).toContain("No upcoming events yet");
+    expect(events).toContain("Belum ada acara mendatang");
     expect(await (await app.get("/")).text()).toContain('href="/events"');
   });
 });

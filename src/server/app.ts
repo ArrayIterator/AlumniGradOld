@@ -3,11 +3,16 @@
  * maintenance mode and server-rendered public pages.
  */
 import { join, normalize } from "node:path";
+import { renderClientShell } from "../client/ssr";
+import type { ClientBootstrap } from "../client/types.d";
 import { findSession, SESSION_COOKIE } from "./auth/sessions";
 import { errorPage, maintenancePage, type PublicRequest, renderPublic } from "./http/public";
 import { type LoadedTheme, loadTheme, THEME_SLUG_PATTERN } from "./http/theme-loader";
+import { createMcpHandler } from "./mcp/http";
+import { serveAttachment } from "./media/attachments";
 import { type AppServices, dispatch, parseError, type RpcRegistry, readCookie } from "./rpc/core";
 import { clientIp } from "./security/rate-limit";
+import { createUploadHandler, defaultUploadsRoot } from "./upload/http";
 
 /** Largest accepted JSON-RPC body. */
 export const MAX_RPC_BYTES = 1024 * 1024;
@@ -53,6 +58,8 @@ export function securityHeaders(nonce: string, https: boolean): Record<string, s
 export function createApp(services: AppServices, registry: RpcRegistry) {
   const { db, config, settings, limiter } = services;
   const themes = new Map<string, Promise<LoadedTheme>>();
+  const uploadsRoot = defaultUploadsRoot(config.databaseUrl);
+  const uploadHandler = createUploadHandler({ ...services, uploadsRoot });
 
   async function theme(slug: string): Promise<LoadedTheme> {
     let loaded = themes.get(slug);
@@ -148,14 +155,104 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     let pub: PublicRequest | null = null;
     try {
       if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId));
+      if (url.pathname.startsWith("/api/upload/")) {
+        const res = await uploadHandler(req);
+        if (res) return withHeaders(res);
+      }
+      if (url.pathname === "/api/mcp") {
+        // MCP tools bound to internal RPC run through the normal dispatcher, so
+        // module gates, grants and CSRF/session rules apply exactly as for
+        // `/api/rpc`. The MCP Bearer <redacted> authenticates the tool call itself;
+        // staff RPC methods therefore stay unreachable without a users session,
+        // while public methods work. No session is created here.
+        const cookies: string[] = [];
+        const dispatchRpc = async (methodName: string, params: Record<string, unknown>): Promise<unknown> => {
+          const mcpSite = await settings.get();
+          const out = (await dispatch(
+            registry,
+            { jsonrpc: "2.0", id: 1, method: methodName, params },
+            { ...services, req, ip, correlationId, site: mcpSite, cookies },
+          )) as { result?: unknown; error?: { message?: string } } | null;
+          if (!out || "error" in out)
+            throw new Error(out?.error?.message ?? `RPC call failed: ${methodName}`);
+          return out.result;
+        };
+        const mcpHandler = createMcpHandler({ ...services, dispatchRpc });
+        const res = await mcpHandler(req);
+        if (res) return withHeaders(res);
+      }
+      if (url.pathname.startsWith("/attachments/")) {
+        // OAuth has no separate HTTP route by design: the authorization server
+        // is exposed as `oauth.authorize` / `oauth.token` / `oauth.revoke` RPC
+        // methods, so it shares the RPC auth, rate-limit and audit pipeline.
+        return withHeaders(
+          await serveAttachment(
+            db,
+            uploadsRoot,
+            config.appSecret,
+            url.pathname.slice("/attachments/".length),
+            url.searchParams,
+          ),
+        );
+      }
       if (url.pathname.startsWith("/assets/themes/"))
         return withHeaders((await serveAsset(url.pathname)) ?? new Response("Not found", { status: 404 }));
+      if (url.pathname.startsWith("/client/")) {
+        // Built client bundle (`bun src/client/build.ts` -> `dist/client`, gitignored).
+        const base = join(process.cwd(), "dist", "client");
+        const target = normalize(
+          join(base, ...url.pathname.slice("/client/".length).split("/").map(decodeURIComponent)),
+        );
+        if (!target.startsWith(`${base}/`)) return withHeaders(new Response("Not found", { status: 404 }));
+        const file = Bun.file(target);
+        if (!(await file.exists())) return withHeaders(new Response("Not found", { status: 404 }));
+        return withHeaders(
+          new Response(file, { headers: { "cache-control": "public, max-age=31536000, immutable" } }),
+        );
+      }
+      if (
+        url.pathname === "/portal" ||
+        url.pathname.startsWith("/portal/") ||
+        url.pathname === `/${site.panelSlug}` ||
+        url.pathname.startsWith(`/${site.panelSlug}/`)
+      ) {
+        // Production panel / portal shell (SSR via `src/client/ssr.tsx`); the
+        // client itself hydrates from `/client/main.js` and talks JSON-RPC.
+        const userSession = await findSession(db, "users", readCookie(req, SESSION_COOKIE.users));
+        const memberSession = userSession
+          ? null
+          : await findSession(db, "members", readCookie(req, SESSION_COOKIE.members));
+        const bootstrap: ClientBootstrap = {
+          panelSlug: site.panelSlug,
+          scope: userSession ? "users" : memberSession ? "members" : null,
+          defaultLocale: site.defaultLocale,
+          defaultTimezone: site.defaultTimezone,
+          siteName: site.siteName,
+        };
+        return withHeaders(
+          new Response(renderClientShell(bootstrap), {
+            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+          }),
+        );
+      }
       if (req.method !== "GET" && req.method !== "HEAD")
         return withHeaders(
           new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } }),
         );
 
-      pub = { db, site, modules: await settings.modules(), theme: await theme(site.activeTheme), url, nonce };
+      const cookieHeader = req.headers.get("cookie") ?? undefined;
+      const acceptLanguage = req.headers.get("accept-language") ?? undefined;
+      pub = {
+        db,
+        site,
+        modules: await settings.modules(),
+        theme: await theme(site.activeTheme),
+        url,
+        nonce,
+        // Optional fields are omitted (not `undefined`) under `exactOptionalPropertyTypes`.
+        ...(cookieHeader !== undefined ? { cookieHeader } : {}),
+        ...(acceptLanguage !== undefined ? { acceptLanguage } : {}),
+      };
       const html = (page: { status: number; html: string }, extra: Record<string, string> = {}) =>
         withHeaders(
           new Response(page.html, {

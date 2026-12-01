@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuEye, LuLayoutDashboard, LuMonitor, LuSmartphone, LuUser } from "react-icons/lu";
-import { cx, Segmented, Switch } from "../../components/ui";
+import { localeFlag } from "../../../../src/shared/i18n";
+import { cx, paginate, Segmented, Switch } from "../../components/ui";
 import { type Article, agendas, events, formatIDR, INSTITUTION } from "../../lib/fixtures";
 import { Link, navigate, type Route } from "../../lib/router";
 import { useStore } from "../../lib/store";
@@ -45,11 +46,26 @@ interface ViewResult {
 }
 
 /**
+ * Reads the locale prefix of a public route (`/id/…` → `id`, `/en/…` → `en`),
+ * mirroring `prefix_optional` locale routing on the server.
+ * @returns the locale prefix, or `null` when the path carries none.
+ */
+export function routeLocale(route: Route): "id" | "en" | null {
+  const first = route.path.split("/").filter(Boolean)[0];
+  return first === "id" || first === "en" ? first : null;
+}
+
+/**
  * Maps a public route to a theme view and its data (mirrors the Phase 1 public router).
+ * A leading enabled-locale segment (`/id/…`, `/en/…`) is stripped first, mirroring
+ * `prefix_optional` locale routing on the server.
  * @returns view, data, SEO metadata and HTTP status.
  */
 export function routePublic(route: Route, articles: Article[], maintenance: boolean): ViewResult {
-  const { path, query } = route;
+  const { query } = route;
+  const localePrefix = routeLocale(route);
+  const rawSegs = route.path.split("/").filter(Boolean);
+  const path = localePrefix === null ? route.path : `/${rawSegs.slice(1).join("/")}` || "/";
   const published = articles.filter((a) => a.status === "published");
   const posts = published.filter((a) => a.type === "post");
   const ann = published.filter((a) => a.type === "announcement");
@@ -150,32 +166,57 @@ export function routePublic(route: Route, articles: Article[], maintenance: bool
   }
   if (a === "search") {
     const q = query.get("q") ?? "";
-    const results = [
+    const all = [
       ...published.map((p) => ({ kind: p.type, title: p.title, url: url(p), body: p.body })),
       ...events.map((e) => ({ kind: "event", title: e.title, url: `/events/${e.slug}`, body: e.summary })),
     ].filter((r) => q && `${r.title} ${r.body}`.toLowerCase().includes(q.toLowerCase()));
-    return results.length
-      ? { view: "search", data: { query: q, results }, seo: seo(`Search: ${q}`), status: 200 }
+    const paged = paginate(all, Number(query.get("page") ?? 1), 10);
+    return paged.items.length
+      ? {
+          view: "search",
+          data: {
+            query: q,
+            results: paged.items,
+            pagination: { page: paged.page, pages: paged.pages, base: "/search" },
+          },
+          seo: seo(`Search: ${q}`),
+          status: 200,
+        }
       : { view: "404-search", data: { query: q }, seo: seo("No results"), status: 404 };
   }
-  if (a === "agenda" && !b)
+  if (a === "agenda" && !b) {
+    const paged = paginate(
+      agendas.filter((g) => g.visibility === "public"),
+      Number(query.get("page") ?? 1),
+      10,
+    );
     return {
       view: "agenda",
-      data: { items: agendas.filter((g) => g.visibility === "public"), month_label: "December 2026" },
+      data: {
+        items: paged.items,
+        month_label: "December 2026",
+        pagination: { page: paged.page, pages: paged.pages, base: "/agenda" },
+      },
       seo: seo("Agenda"),
       status: 200,
     };
-  if (a === "events" && !b)
+  }
+  if (a === "events" && !b) {
+    const paged = paginate(
+      events.filter((e) => e.status !== "draft").map((e) => ({ ...e, price_label: formatIDR(e.price) })),
+      Number(query.get("page") ?? 1),
+      10,
+    );
     return {
       view: "events",
       data: {
-        items: events
-          .filter((e) => e.status !== "draft")
-          .map((e) => ({ ...e, price_label: formatIDR(e.price) })),
+        items: paged.items,
+        pagination: { page: paged.page, pages: paged.pages, base: "/events" },
       },
       seo: seo("Events"),
       status: 200,
     };
+  }
   if (a === "events" && b) {
     const e = events.find((x) => x.slug === b);
     if (e)
@@ -227,17 +268,25 @@ export function ThemeFrame({ html, className }: { html: string; className?: stri
   );
 }
 
-/** Builds the shared template context from current settings. */
-export function useThemeContext(): Pick<PreviewContext, "site" | "theme"> {
+/**
+ * Builds the shared template context from current settings, in the preview
+ * locale. `site.lang` drives the `{{__}}` / `{{_n}}` / `{{_x}}` helpers, so
+ * switching the preview locale re-renders the theme in that language — an
+ * `id` preview must never show English strings whose `id` bundle value exists.
+ */
+export function useThemeContext(locale: "id" | "en"): Pick<PreviewContext, "site" | "theme" | "locale"> {
   const settings = useStore((s) => s.settings);
   const modules = useStore((s) => s.modules);
+  const localeSettings = useStore((s) => s.localeSettings);
   return {
     site: {
       name: INSTITUTION.name,
       short: INSTITUTION.short,
       tagline: INSTITUTION.tagline,
       url: settings.siteUrl,
-      lang: "en",
+      lang: locale,
+      locales: localeSettings.enabledLocales,
+      enabledLocales: localeSettings.enabledLocales,
       year: 2026,
       navigation: [
         { label: "Stories", url: "/archive/stories", active: false },
@@ -248,6 +297,7 @@ export function useThemeContext(): Pick<PreviewContext, "site" | "theme"> {
       ],
       modules,
     },
+    locale,
     theme: { policy: settings.themePolicy, default: settings.defaultTheme },
   };
 }
@@ -256,7 +306,16 @@ export function useThemeContext(): Pick<PreviewContext, "site" | "theme"> {
 export function ThemePreview({ route }: { route: Route }) {
   const articles = useStore((s) => s.articles);
   const settings = useStore((s) => s.settings);
-  const base = useThemeContext();
+  const localeSettings = useStore((s) => s.localeSettings);
+  const [previewLocale, setPreviewLocale] = useState<"id" | "en">(
+    (localeSettings.defaultLocale as "id" | "en") ?? "id",
+  );
+  const urlLocale = routeLocale(route);
+  useEffect(() => {
+    if (urlLocale !== null) setPreviewLocale(urlLocale);
+  }, [urlLocale]);
+  const locale = urlLocale ?? previewLocale;
+  const base = useThemeContext(locale);
   const [disabled, setDisabled] = useState<Set<TemplateName>>(new Set());
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [menu, setMenu] = useState(false);
@@ -330,6 +389,35 @@ export function ThemePreview({ route }: { route: Route }) {
         >
           HTTP {result.status}
         </span>
+        <fieldset className="flex items-center gap-1 border-0 p-0 m-0">
+          <legend className="sr-only">Preview language</legend>
+          {(["id", "en"] as const).map((code) => {
+            const stripped =
+              routeLocale(route) === null
+                ? route.path
+                : `/${route.path.split("/").filter(Boolean).slice(1).join("/")}` || "/";
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => {
+                  setPreviewLocale(code);
+                  navigate(`/${code}${stripped === "/" ? "" : stripped}`);
+                }}
+                aria-pressed={locale === code}
+                className={cx(
+                  "inline-flex items-center gap-1 rounded-md border px-2 py-1",
+                  locale === code
+                    ? "border-brand-600 bg-brand-50 font-semibold text-brand-700"
+                    : "border-slate-200 dark:border-slate-700",
+                )}
+              >
+                <span aria-hidden>{localeFlag(code)}</span>
+                {code}
+              </button>
+            );
+          })}
+        </fieldset>
         <div className="ml-auto flex items-center gap-3">
           {OPTIONAL_TEMPLATES.includes(result.view) && (
             <Switch

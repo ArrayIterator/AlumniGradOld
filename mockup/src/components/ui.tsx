@@ -7,11 +7,31 @@ import {
   useEffect,
 } from "react";
 import { LuCircleAlert, LuCircleCheck, LuInfo, LuTriangleAlert, LuX } from "react-icons/lu";
+import { localeFlag } from "../../../src/shared/i18n";
 import { Link } from "../lib/router";
 import { useStore } from "../lib/store";
 
 /** Joins truthy class names. */
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+
+/**
+ * Flag icon for an ISO 639-1 locale, from the shared locale → country
+ * mapping (`src/shared/i18n.ts`: ISO 639-1 → ISO 3166-1 alpha-2 → regional
+ * indicator emoji). Unknown locales render the bare code, never a broken image.
+ */
+export function FlagIcon({ locale, label }: { locale: string; label?: string }) {
+  const flag = localeFlag(locale);
+  return (
+    <span className="inline-flex items-center gap-1" title={label ?? locale}>
+      {flag !== "" && (
+        <span aria-hidden className="text-base leading-none">
+          {flag}
+        </span>
+      )}
+      <span className="font-mono text-xs font-semibold">{locale}</span>
+    </span>
+  );
+}
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 const variants: Record<Variant, string> = {
@@ -685,6 +705,71 @@ export function Table<T>({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Page result of {@link paginate}. */
+export interface PageResult<T> {
+  /** Items on the clamped page. */
+  items: T[];
+  /** Current page, clamped to `1..pages`. */
+  page: number;
+  /** Total pages (at least 1). */
+  pages: number;
+  /** Total items before paging. */
+  total: number;
+}
+
+/**
+ * Slices a list into one page, clamping out-of-range page numbers.
+ * @param items - full list, in display order.
+ * @param page - requested page (1-based; anything else clamps).
+ * @param perPage - items per page (must be ≥ 1).
+ * @returns the page slice plus `page`, `pages` and `total`.
+ */
+export function paginate<T>(items: readonly T[], page: number, perPage: number): PageResult<T> {
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / Math.max(1, perPage)));
+  const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), pages);
+  const start = (current - 1) * perPage;
+  return { items: items.slice(start, start + perPage), page: current, pages, total };
+}
+
+/**
+ * Page controls for a paginated list. Renders `1 … N` with previous/next;
+ * the caller owns navigation via `onPage`.
+ */
+export function Pagination({
+  page,
+  pages,
+  onPage,
+}: {
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+}) {
+  if (pages <= 1) return null;
+  const numbers = Array.from({ length: pages }, (_, i) => i + 1);
+  return (
+    <nav className="mt-4 flex items-center justify-center gap-1 text-sm" aria-label="Pagination">
+      <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        ← Prev
+      </Button>
+      {numbers.map((n) => (
+        <Button
+          key={n}
+          size="sm"
+          variant={n === page ? "primary" : "ghost"}
+          onClick={() => onPage(n)}
+          aria-current={n === page ? "page" : undefined}
+        >
+          {n}
+        </Button>
+      ))}
+      <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        Next →
+      </Button>
+    </nav>
   );
 }
 

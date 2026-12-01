@@ -41,10 +41,12 @@ describe("database helpers", () => {
     expect(() => dialectOf("mssql://u@h/db")).toThrow();
   });
 
-  test("round-trips UTC timestamps", () => {
+  test("round-trips UTC timestamps with milliseconds preserved", () => {
     const d = new Date("2026-03-04T05:06:07Z");
-    expect(toDbTime(d)).toBe("2026-03-04 05:06:07");
+    expect(toDbTime(d)).toBe("2026-03-04 05:06:07.000");
+    expect(toDbTime(new Date("2026-03-04T05:06:07.123Z"))).toBe("2026-03-04 05:06:07.123");
     expect(fromDbTime("2026-03-04 05:06:07")).toBe("2026-03-04T05:06:07.000Z");
+    expect(fromDbTime("2026-03-04 05:06:07.123")).toBe("2026-03-04T05:06:07.123Z");
     expect(fromDbTime(d)).toBe(d.toISOString());
     expect(fromDbTime(null)).toBeNull();
   });

@@ -2,6 +2,9 @@
  * Browser-side preview of the public `.hbs` theme engine. Renders the real templates in
  * `themes/default/` through the same shared runtime the server uses.
  */
+
+import coreEn from "../../../locales/en.json";
+import coreId from "../../../locales/id.json";
 import {
   createThemeRuntime,
   type TemplateName,
@@ -20,6 +23,8 @@ import tplError from "../../../themes/default/error.hbs";
 import tplEvent from "../../../themes/default/event.hbs";
 import tplEvents from "../../../themes/default/events.hbs";
 import tplIndex from "../../../themes/default/index.hbs";
+import themeEn from "../../../themes/default/locales/en.json";
+import themeId from "../../../themes/default/locales/id.json";
 import tplMaintenance from "../../../themes/default/maintenance.hbs";
 import tplPage from "../../../themes/default/page.hbs";
 import partialFooter from "../../../themes/default/partials/footer.hbs";
@@ -64,6 +69,14 @@ export const TEMPLATE_SOURCES: Record<TemplateName, string> = {
 export const REQUIRED_TEMPLATES = manifest.templates.required;
 export const OPTIONAL_TEMPLATES = manifest.templates.optional;
 
+/** Partial sources keyed by partial name — scanned together with the templates. */
+export const PARTIAL_SOURCES: Record<string, string> = {
+  head: partialHead,
+  header: partialHeader,
+  footer: partialFooter,
+  "post-card": partialPostCard,
+};
+
 const cssUrl =
   typeof URL.createObjectURL === "function"
     ? URL.createObjectURL(new Blob([themeCss], { type: "text/css" }))
@@ -71,9 +84,14 @@ const cssUrl =
 
 const runtime = createThemeRuntime({
   templates: TEMPLATE_SOURCES,
-  partials: { head: partialHead, header: partialHeader, footer: partialFooter, "post-card": partialPostCard },
+  partials: PARTIAL_SOURCES,
   assetUrl: (path) => (path === "css/theme.css" ? cssUrl : `/assets/themes/default/${path}`),
   config: themeConfigDefaults(manifest),
+  defaultLocale: "id",
+  dictionaries: {
+    core: { id: coreId as Record<string, string>, en: coreEn as Record<string, string> },
+    theme: { id: themeId as Record<string, string>, en: themeEn as Record<string, string> },
+  },
 });
 
 /**

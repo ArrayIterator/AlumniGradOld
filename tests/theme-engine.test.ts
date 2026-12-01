@@ -83,8 +83,12 @@ describe("rendering", () => {
 describe("date_format tokens", () => {
   test("formats long and short tokens", () => {
     const iso = new Date(2026, 11, 15, 18, 5).toISOString();
-    expect(formatDateTokens(iso, "dddd, D MMMM YYYY · HH:mm")).toBe("Tuesday, 15 December 2026 · 18:05");
-    expect(formatDateTokens(iso, "D MMM")).toBe("15 Dec");
+    expect(formatDateTokens(iso, "dddd, D MMMM YYYY · HH:mm", { timeZone: "UTC", locale: "en" })).toBe(
+      "Tuesday, 15 December 2026 · 18:05",
+    );
+    expect(formatDateTokens(iso, "D MMM", { timeZone: "UTC", locale: "en" })).toBe("15 Dec");
+    // Institutional default (SKILL §3): Asia/Jakarta + id — 18:05 UTC is 01:05 the next day.
+    expect(formatDateTokens(iso, "dddd, D MMMM YYYY · HH:mm")).toBe("Rabu, 16 Desember 2026 · 01:05");
     expect(formatDateTokens(null, "D MMM")).toBe("");
   });
 });

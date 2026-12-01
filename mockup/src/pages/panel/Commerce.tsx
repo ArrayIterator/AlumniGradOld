@@ -103,7 +103,7 @@ export function CommercePage({ route }: { route: Route }) {
         <Table
           rows={orders}
           rowKey={(o) => o.id}
-          onRowClick={(o) => navigate(`${base}/invoices/${o.invoiceId}`)}
+          onRowClick={(o) => navigate(`${base}/orders/${o.id}`)}
           columns={[
             { key: "n", header: "Order", cell: (o) => <span className="font-mono text-xs">{o.number}</span> },
             {
@@ -217,6 +217,65 @@ export function CommercePage({ route }: { route: Route }) {
   );
 }
 
+/** Admin order view with lines, customer and linked invoice. */
+export function OrderDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const order = orders.find((o) => o.id === id);
+  if (!order)
+    return (
+      <EmptyState
+        icon={<LuReceipt />}
+        title="Order not found"
+        action={<Button to={`/${slug}/commerce?tab=orders`}>Back</Button>}
+      />
+    );
+  const inv = invoices.find((i) => i.id === order.invoiceId);
+  return (
+    <div className="space-y-4">
+      <Link to={`/${slug}/commerce?tab=orders`} className="text-sm text-brand-600">
+        ← Orders
+      </Link>
+      <PageHeader
+        title={order.number}
+        description={`${order.customer} · ${order.customerType} · ${formatDate(order.createdAt)}`}
+        actions={
+          <Button
+            variant="outline"
+            to={`/${slug}/commerce/invoices/${order.invoiceId}`}
+            disabled={inv === undefined}
+          >
+            View invoice
+          </Button>
+        }
+      />
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Items" value={order.items} />
+        <Stat label="Total" value={formatIDR(order.total)} />
+        <Stat label="Status" value={order.status} />
+        <Stat label="Invoice" value={inv?.number ?? "—"} />
+      </div>
+      {inv && (
+        <Card title="Invoice lines">
+          <Table
+            rows={inv.lines}
+            rowKey={(l) => l.productId}
+            columns={[
+              { key: "d", header: "Description", cell: (l) => l.description },
+              { key: "q", header: "Qty", cell: (l) => l.qty },
+              { key: "p", header: "Unit price", cell: (l) => formatIDR(l.unitPrice) },
+              { key: "t", header: "Line total", cell: (l) => formatIDR(l.qty * l.unitPrice) },
+            ]}
+          />
+        </Card>
+      )}
+      <Button onClick={() => toast(`Order ${order.number} marked fulfilled · RPC order.fulfill`, "info")}>
+        Mark fulfilled
+      </Button>
+    </div>
+  );
+}
+
 /** Admin invoice view with payment recording. */
 export function InvoiceAdmin({ id }: { id: string }) {
   const slug = useStore((s) => s.settings.panelSlug);
@@ -259,6 +318,7 @@ export function InvoiceAdmin({ id }: { id: string }) {
 
 /** Scholarship and endowment campaigns with donation ledger. */
 export function CampaignsPage() {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   return (
     <div className="space-y-4">
@@ -272,17 +332,24 @@ export function CampaignsPage() {
       />
       <div className="grid gap-4 md:grid-cols-3">
         {campaigns.map((c) => (
-          <Card key={c.id} className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-semibold">{c.title}</p>
-              <StatusBadge status={c.status} />
-            </div>
-            <p className="text-2xl font-semibold">{formatIDR(c.raised)}</p>
-            <p className="text-xs text-slate-500">
-              of {formatIDR(c.goal)} · {c.donors.toLocaleString()} donors · ends {formatDate(c.endsAt)}
-            </p>
-            <Progress value={Math.min(100, (c.raised / c.goal) * 100)} tone="emerald" />
-          </Card>
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => navigate(`/${slug}/campaigns/${c.id}`)}
+            className="text-left"
+          >
+            <Card className="h-full space-y-2 hover:border-brand-400">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold">{c.title}</p>
+                <StatusBadge status={c.status} />
+              </div>
+              <p className="text-2xl font-semibold">{formatIDR(c.raised)}</p>
+              <p className="text-xs text-slate-500">
+                of {formatIDR(c.goal)} · {c.donors.toLocaleString()} donors · ends {formatDate(c.endsAt)}
+              </p>
+              <Progress value={Math.min(100, (c.raised / c.goal) * 100)} tone="emerald" />
+            </Card>
+          </button>
         ))}
       </div>
       <Card title="Recent donations" padded={false}>
@@ -302,6 +369,60 @@ export function CampaignsPage() {
           ]}
         />
       </Card>
+    </div>
+  );
+}
+
+/** Campaign detail with goal progress and its donation ledger. */
+export function CampaignDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const c = campaigns.find((x) => x.id === id);
+  if (!c)
+    return (
+      <EmptyState
+        icon={<LuHeartHandshake />}
+        title="Campaign not found"
+        action={<Button to={`/${slug}/campaigns`}>Back</Button>}
+      />
+    );
+  const rows = donations.filter((d) => d.campaign === c.id);
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={c.title}
+        description={`Ends ${formatDate(c.endsAt)} · ${c.donors.toLocaleString()} donors`}
+        actions={
+          <Button icon={<LuHeartHandshake />} onClick={() => toast("Donation link copied", "info")}>
+            Share donation link
+          </Button>
+        }
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Raised" value={formatIDR(c.raised)} />
+        <Stat label="Goal" value={formatIDR(c.goal)} />
+        <Stat label="Progress" value={`${Math.min(100, Math.round((c.raised / c.goal) * 100))}%`} />
+      </div>
+      <Progress value={Math.min(100, (c.raised / c.goal) * 100)} tone="emerald" />
+      <Card title="Donations" padded={false}>
+        <Table
+          rows={rows}
+          rowKey={(d) => d.id}
+          columns={[
+            { key: "d", header: "Donor", cell: (d) => d.donor },
+            { key: "a", header: "Amount", cell: (d) => formatIDR(d.amount) },
+            {
+              key: "r",
+              header: "Receipt",
+              cell: (d) => <span className="font-mono text-xs">{d.receipt}</span>,
+            },
+            { key: "t", header: "When", cell: (d) => formatDateTime(d.at) },
+          ]}
+        />
+      </Card>
+      <Button variant="ghost" onClick={() => navigate(`/${slug}/campaigns`)}>
+        ← Back to campaigns
+      </Button>
     </div>
   );
 }

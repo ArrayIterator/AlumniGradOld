@@ -55,12 +55,21 @@ export async function openDatabase(url: string): Promise<Db> {
   return { sql, dialect, close: () => sql.close() };
 }
 
-/** Formats a date as the portable UTC `YYYY-MM-DD HH:MM:SS` literal accepted by all three engines. */
-export const toDbTime = (date: Date): string => date.toISOString().slice(0, 19).replace("T", " ");
+/**
+ * Formats a date as the portable UTC `YYYY-MM-DD HH:MM:SS.sss` literal accepted by all three
+ * engines. Milliseconds are preserved so ISO 8601 UTC round-trips (`…T…:ss.sssZ`) do not
+ * lose precision when written through the database.
+ * @param date - instant to format (interpreted as UTC).
+ * @returns the UTC literal, for example `2026-12-01 08:30:00.123`.
+ */
+export const toDbTime = (date: Date): string => date.toISOString().slice(0, 23).replace("T", " ");
 
 /**
  * Normalizes a TIMESTAMP column (a `Date` on PostgreSQL/MySQL, a UTC string on SQLite) to ISO-8601.
- * @returns ISO string, or `null` for SQL NULL.
+ * Accepts both the millisecond DB literal `YYYY-MM-DD HH:MM:SS.sss` written by {@link toDbTime}
+ * and ISO 8601 strings, with or without fractional seconds.
+ * @param value - raw column value.
+ * @returns ISO 8601 UTC string with milliseconds, or `null` for SQL NULL.
  */
 export function fromDbTime(value: unknown): string | null {
   if (value === null || value === undefined) return null;

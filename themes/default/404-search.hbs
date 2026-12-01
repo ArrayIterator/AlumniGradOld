@@ -2,12 +2,12 @@
 {{> header}}
 <main class="container narrow section center">
   <div class="empty-illustration" aria-hidden="true">⌕</div>
-  <h1>No results for “{{query}}”</h1>
-  <p class="lead muted">Try fewer keywords, check spelling, or browse a section below.</p>
+  <h1>{{__ "No results for “{{query}}”" query=query}}</h1>
+  <p class="lead muted">{{__ "Try fewer keywords, check spelling, or browse a section below."}}</p>
   <form class="search-big" action="/search" method="get" role="search">
-    <input type="search" name="q" value="{{query}}" aria-label="Search">
-    <button class="btn btn-primary" type="submit">Search again</button>
+    <input type="search" name="q" value="{{query}}" aria-label="{{__ "Search"}}">
+    <button class="btn btn-primary" type="submit">{{__ "Search again"}}</button>
   </form>
-  <div class="chips"><a href="/announcements">Announcements</a>{{#if @root.site.modules.events}}<a href="/events">Events</a>{{/if}}{{#if @root.site.modules.agenda}}<a href="/agenda">Agenda</a>{{/if}}{{#if @root.site.modules.careers}}<a href="/archive/careers">Careers</a>{{/if}}</div>
+  <div class="chips"><a href="/announcements">{{__ "Announcements"}}</a>{{#if @root.site.modules.events}}<a href="/events">{{__ "Events"}}</a>{{/if}}{{#if @root.site.modules.agenda}}<a href="/agenda">{{__ "Agenda"}}</a>{{/if}}{{#if @root.site.modules.careers}}<a href="/archive/careers">{{__ "Careers"}}</a>{{/if}}</div>
 </main>
 {{> footer}}

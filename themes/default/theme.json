@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "author": "AlumniGrad",
   "engine": "handlebars",
+  "text_domain": "alumnigrad",
+  "default_locale": "id",
+  "supported_locales": ["id", "en"],
   "templates": {
     "required": ["index", "singular", "archive", "search", "404", "maintenance", "error"],
     "optional": ["post", "page", "announcement", "announcements", "404-search", "agenda", "events", "event"]

@@ -12,14 +12,16 @@ function read(): Route {
   return { path: path.length > 1 ? path.replace(/\/+$/, "") : "/", query: new URLSearchParams(search) };
 }
 
-let current = read();
+let current: Route = typeof window === "undefined" ? { path: "/", query: new URLSearchParams() } : read();
 const listeners = new Set<() => void>();
 
-window.addEventListener("hashchange", () => {
-  current = read();
-  for (const l of listeners) l();
-  window.scrollTo({ top: 0 });
-});
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", () => {
+    current = read();
+    for (const l of listeners) l();
+    window.scrollTo({ top: 0 });
+  });
+}
 
 /** Subscribes a component to hash route changes. */
 export function useRoute(): Route {

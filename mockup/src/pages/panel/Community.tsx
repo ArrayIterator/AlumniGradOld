@@ -252,6 +252,7 @@ export function UserDetail({ id }: { id: string }) {
 
 /** External members (portal accounts) with approval queue. */
 export function MembersList({ route }: { route: Route }) {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   const [q, setQ] = useState(route.query.get("q") ?? "");
   const [tab, setTab] = useState("all");
@@ -305,27 +306,34 @@ export function MembersList({ route }: { route: Route }) {
         onClose={() => setSel(null)}
         title={sel?.name ?? ""}
         footer={
-          sel?.status === "pending" ? (
-            <Button
-              icon={<LuCheck />}
-              onClick={() => {
-                setSel(null);
-                toast("Member approved · welcome email queued");
-              }}
-            >
-              Approve
-            </Button>
-          ) : (
-            <Button
-              variant="danger"
-              onClick={() => {
-                setSel(null);
-                toast("Member suspended");
-              }}
-            >
-              Suspend
-            </Button>
-          )
+          <>
+            {sel && (
+              <Button variant="outline" to={`/${slug}/members/${sel.id}`}>
+                Open detail
+              </Button>
+            )}
+            {sel?.status === "pending" ? (
+              <Button
+                icon={<LuCheck />}
+                onClick={() => {
+                  setSel(null);
+                  toast("Member approved · welcome email queued");
+                }}
+              >
+                Approve
+              </Button>
+            ) : (
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setSel(null);
+                  toast("Member suspended");
+                }}
+              >
+                Suspend
+              </Button>
+            )}
+          </>
         }
       >
         {sel && (
@@ -348,8 +356,86 @@ export function MembersList({ route }: { route: Route }) {
   );
 }
 
+/** External member detail: profile, portal activity and approval actions. */
+export function MemberDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const m = members.find((x) => x.id === id);
+  if (!m) return <EmptyState icon={<LuUserPlus />} title="Member not found" />;
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <Avatar name={m.name} size={40} />
+            {m.name}
+          </span>
+        }
+        description={`${m.email} · member_type = external · portal-only session scope`}
+        actions={
+          <>
+            <Button variant="outline" to="/portal">
+              Open portal
+            </Button>
+            {m.status === "pending" ? (
+              <Button icon={<LuCheck />} onClick={() => toast("Member approved · welcome email queued")}>
+                Approve
+              </Button>
+            ) : (
+              <Button variant="danger" icon={<LuBan />} onClick={() => toast("Member suspended")}>
+                Suspend
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Profile" className="lg:col-span-2">
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            {[
+              ["Organization", m.organization],
+              ["Sign-in provider", m.provider],
+              ["Status", m.status],
+              ["Joined", formatDate(m.createdAt)],
+            ].map(([k, v]) => (
+              <div key={String(k)}>
+                <dt className="text-xs text-slate-500">{k}</dt>
+                <dd>{String(v)}</dd>
+              </div>
+            ))}
+          </dl>
+          <Callout tone="info">
+            Members can never be granted panel roles. Promote by inviting them as an internal user instead.
+          </Callout>
+        </Card>
+        <Card title="Portal activity">
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Tickets</span>
+              <b>{m.tickets}</b>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Orders</span>
+              <b>{m.orders}</b>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => navigate(`/${slug}/members?q=${encodeURIComponent(m.name)}`)}
+          >
+            Back to members
+          </Button>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
 /** Forum moderation. */
 export function Forum() {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   return (
     <div className="space-y-4">
@@ -367,6 +453,7 @@ export function Forum() {
       <Table
         rows={forumThreads}
         rowKey={(t) => t.id}
+        onRowClick={(t) => navigate(`/${slug}/forum/${t.id}`)}
         columns={[
           {
             key: "t",
@@ -405,8 +492,53 @@ export function Forum() {
   );
 }
 
+/** Forum thread detail with moderation actions. */
+export function ForumThreadDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const t = forumThreads.find((x) => x.id === id);
+  if (!t) return <EmptyState icon={<LuPin />} title="Thread not found" />;
+  const category = forumCategories.find((c) => c.id === t.category);
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={t.title}
+        description={`${category?.name ?? t.category} · by ${t.author} · last activity ${formatDateTime(t.lastActivity)}`}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => toast(t.pinned ? "Thread unpinned" : "Thread pinned")}>
+              {t.pinned ? "Unpin" : "Pin"}
+            </Button>
+            <Button variant="danger" onClick={() => toast("Thread locked", "warning")}>
+              Lock
+            </Button>
+          </>
+        }
+      />
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Card title="Replies">
+          <p className="text-2xl font-semibold">{t.replies}</p>
+        </Card>
+        <Card title="Views">
+          <p className="text-2xl font-semibold">{t.views.toLocaleString()}</p>
+        </Card>
+        <Card title="Category">
+          <p className="font-medium">{category?.name ?? t.category}</p>
+        </Card>
+        <Card title="Author">
+          <p className="font-medium">{t.author}</p>
+        </Card>
+      </div>
+      <Button variant="ghost" onClick={() => navigate(`/${slug}/forum`)}>
+        ← Back to forum
+      </Button>
+    </div>
+  );
+}
+
 /** Career board, mentorship matching and alumni business directory. */
 export function Careers() {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   const [tab, setTab] = useState("jobs");
   return (
@@ -428,6 +560,7 @@ export function Careers() {
         <Table
           rows={jobs}
           rowKey={(j) => j.id}
+          onRowClick={(j) => navigate(`/${slug}/careers/${j.id}`)}
           columns={[
             {
               key: "t",
@@ -495,6 +628,44 @@ export function Careers() {
           ]}
         />
       )}
+    </div>
+  );
+}
+
+/** Job posting detail with referrer and status. */
+export function JobDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const j = jobs.find((x) => x.id === id);
+  if (!j) return <EmptyState icon={<LuUserPlus />} title="Job not found" />;
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={j.title}
+        description={`${j.company} · ${j.location} · ${j.type} · posted ${formatDate(j.postedAt)}`}
+        actions={
+          <Button
+            variant={j.status === "open" ? "danger" : "primary"}
+            onClick={() => toast(j.status === "open" ? "Job closed" : "Job reopened", "warning")}
+          >
+            {j.status === "open" ? "Close job" : "Reopen job"}
+          </Button>
+        }
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card title="Referrer">
+          <p className="font-medium">{j.referrer}</p>
+        </Card>
+        <Card title="Status">
+          <StatusBadge status={j.status} />
+        </Card>
+        <Card title="Type">
+          <p className="font-medium">{j.type}</p>
+        </Card>
+      </div>
+      <Button variant="ghost" onClick={() => navigate(`/${slug}/careers`)}>
+        ← Back to careers
+      </Button>
     </div>
   );
 }

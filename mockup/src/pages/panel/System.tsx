@@ -30,6 +30,7 @@ import {
   type Severity,
   themesList,
 } from "../../lib/fixtures";
+import { IANA_TIMEZONES } from "../../lib/i18n";
 import { isReadOnlySelect, isRpcMethod, validateArgon2id } from "../../lib/policy";
 import { navigate, type Route } from "../../lib/router";
 import {
@@ -566,11 +567,13 @@ export function SettingsPage({ route }: { route: Route }) {
       />
       <Tabs
         value={tab}
-        items={["general", "appearance", "registration", "security", "uploads", "integrations"].map((t) => ({
-          id: t,
-          label: t,
-          to: `${base}?tab=${t}`,
-        }))}
+        items={["general", "appearance", "locale", "registration", "security", "uploads", "integrations"].map(
+          (t) => ({
+            id: t,
+            label: t,
+            to: `${base}?tab=${t}`,
+          }),
+        )}
       />
       {tab === "general" && (
         <Card className="grid gap-4 md:grid-cols-2">
@@ -635,6 +638,103 @@ export function SettingsPage({ route }: { route: Route }) {
             />
           </Field>
         </Card>
+      )}
+      {tab === "locale" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="space-y-4">
+            <Field
+              label="Default timezone"
+              hint="Institutional default (IANA). Users/members may override it in their profile."
+            >
+              <Select
+                value={draft.defaultTimezone}
+                onChange={(e) => set({ defaultTimezone: e.target.value })}
+              >
+                {IANA_TIMEZONES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label} (UTC{t.offset})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Default locale" hint="ISO 639-1 locale used when no prefix or cookie matches.">
+              <Select value={draft.defaultLocale} onChange={(e) => set({ defaultLocale: e.target.value })}>
+                {draft.enabledLocales.map((locale) => (
+                  <option key={locale} value={locale}>
+                    {locale}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Enabled locales" hint="The default locale must stay enabled.">
+              <div className="flex flex-wrap gap-2">
+                {(["id", "en"] as const).map((locale) => {
+                  const enabled = draft.enabledLocales.includes(locale);
+                  const isDefault = draft.defaultLocale === locale;
+                  return (
+                    <Button
+                      key={locale}
+                      size="sm"
+                      variant={enabled ? "primary" : "outline"}
+                      disabled={isDefault && enabled}
+                      onClick={() =>
+                        set({
+                          enabledLocales: enabled
+                            ? draft.enabledLocales.filter((l) => l !== locale)
+                            : [...draft.enabledLocales, locale],
+                        })
+                      }
+                    >
+                      {locale}
+                      {isDefault ? " · default" : ""}
+                    </Button>
+                  );
+                })}
+              </div>
+            </Field>
+            <Field
+              label="Locale routing mode"
+              hint="prefix_optional serves /en/… and /id/…; cookie_header reads the locale cookie instead."
+            >
+              <Segmented<Settings["localeRoutingMode"]>
+                value={draft.localeRoutingMode}
+                onChange={(localeRoutingMode) => set({ localeRoutingMode })}
+                options={[
+                  { value: "prefix_optional", label: "URL prefix" },
+                  { value: "cookie_header", label: "Cookie / header" },
+                ]}
+              />
+            </Field>
+          </Card>
+          <Card title="Where these apply">
+            <ul className="space-y-2 text-sm text-slate-600">
+              <li>Public dates render in the default timezone with an explicit zone label (e.g. WIB).</li>
+              <li>
+                Public pages are reachable at <span className="font-mono">/{draft.defaultLocale}/…</span> and
+                at unprefixed paths in prefix mode.
+              </li>
+              <li>
+                Manage the strings themselves in{" "}
+                <a className="font-medium text-blue-700" href={`/${settings.panelSlug}/translations`}>
+                  Translations &amp; i18n
+                </a>{" "}
+                and per-user overrides in{" "}
+                <a className="font-medium text-blue-700" href={`/${settings.panelSlug}/timezone`}>
+                  Timezone &amp; ISO
+                </a>
+                .
+              </li>
+            </ul>
+            <p className="mt-3 font-mono text-xs text-slate-500">
+              {new Intl.DateTimeFormat(draft.defaultLocale === "id" ? "id-ID" : "en-GB", {
+                dateStyle: "full",
+                timeStyle: "short",
+                timeZone: draft.defaultTimezone,
+                timeZoneName: "short",
+              }).format(new Date())}
+            </p>
+          </Card>
+        </div>
       )}
       {tab === "registration" && (
         <Card className="space-y-4">

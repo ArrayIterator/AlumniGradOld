@@ -27,7 +27,9 @@ import {
   Input,
   Modal,
   PageHeader,
+  Pagination,
   Progress,
+  paginate,
   Select,
   StatusBadge,
   Switch,
@@ -65,12 +67,20 @@ export function ContentList({ type, route }: { type: Article["type"]; route: Rou
   const status = route.query.get("status") ?? "all";
   const [q, setQ] = useState("");
   const statuses = ["all", "published", "draft", "pending_review", "scheduled", "trash"];
-  const rows = articles.filter(
+  const filtered = articles.filter(
     (a) =>
       (status === "all" ? a.status !== "trash" : a.status === status) &&
       a.title.toLowerCase().includes(q.toLowerCase()),
   );
+  const page = Number(route.query.get("page") ?? 1);
+  const paged = paginate(filtered, page, 10);
+  const rows = paged.items;
   const base = `/${slug}/${TYPE_PATH[type]}`;
+  const goPage = (p: number) => {
+    const params = new URLSearchParams(route.query);
+    params.set("page", String(p));
+    navigate(`${base}?${params.toString()}`);
+  };
   return (
     <div className="space-y-4">
       <PageHeader
@@ -137,6 +147,7 @@ export function ContentList({ type, route }: { type: Article["type"]; route: Rou
           { key: "u", header: "Updated", cell: (a) => formatDate(a.updatedAt) },
         ]}
       />
+      <Pagination page={paged.page} pages={paged.pages} onPage={goPage} />
     </div>
   );
 }

@@ -1,4 +1,7 @@
 /** Read models for the public events and agenda pages. */
+import { join } from "node:path";
+import { createTranslator, type TranslationBundle } from "../../shared/theme";
+import { DEFAULT_TIMEZONE, resolveTimezone } from "../../shared/timezones";
 import { type Db, fromDbTime, toDbTime, toNumber } from "../db";
 
 /** Event as rendered by `events.hbs` / `event.hbs`. */
@@ -27,15 +30,62 @@ export const formatPrice = (amount: number, lang: string): string =>
     amount,
   );
 
+/** Core locale bundles, cached (bundle files change only on deploy). */
+const bundleCache = new Map<string, TranslationBundle>();
+
+/** Reads one core `<locale>.json` bundle; missing or malformed files yield an empty bundle. */
+async function loadCoreBundle(lang: string): Promise<TranslationBundle> {
+  const cached = bundleCache.get(lang);
+  if (cached) return cached;
+  let bundle: TranslationBundle = {};
+  try {
+    const file = Bun.file(join(import.meta.dir, "../../../locales", `${lang}.json`));
+    if (await file.exists()) {
+      const parsed: unknown = await file.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>))
+          if (typeof value === "string") bundle[key] = value;
+    }
+  } catch {
+    bundle = {};
+  }
+  bundleCache.set(lang, bundle);
+  return bundle;
+}
+
+/**
+ * Renders the "from price" label through the gettext layer: the core bundle wins
+ * when it carries the key, otherwise the built-in Indonesian fallback applies.
+ * @returns `""` for free events.
+ */
+export async function priceLabel(price: number, lang: string): Promise<string> {
+  if (price <= 0) return "";
+  const bundle = await loadCoreBundle(lang);
+  const translator = createTranslator({
+    locale: lang,
+    defaultLocale: lang,
+    // The file bundle wins when it carries the key; the inline entry only fills the
+    // gap until the key lands in `locales/id.json` (see MEMORY.md i18n spec).
+    coreBundle: {
+      [lang]: {
+        "From {{price}}": lang === "id" ? "Mulai dari {{price}}" : "From {{price}}",
+        ...bundle,
+      },
+    },
+  });
+  return translator.translate("From {{price}}", { price: formatPrice(price, lang) });
+}
+
 const EVENT_SELECT = (db: Db) => db.sql`
-  SELECT e.*,
+  SELECT e.*, m.storage_path AS cover_path, m.is_public AS cover_is_public,
     (SELECT MIN(tt.price) FROM ticket_tiers tt WHERE tt.event_id = e.id) AS min_price,
     (SELECT COUNT(*) FROM tickets t WHERE t.event_id = e.id AND t.status <> 'revoked') AS registered
-  FROM events e`;
+  FROM events e LEFT JOIN media m ON m.id = e.cover_media_id`;
 
-function toEvent(r: Record<string, unknown>, lang: string): PublicEvent {
+async function toEvent(r: Record<string, unknown>, lang: string): Promise<PublicEvent> {
   const price = toNumber(r.min_price);
   const slug = String(r.slug);
+  const coverPath = (r.cover_path as string | null) ?? null;
   return {
     slug,
     title: String(r.title),
@@ -50,8 +100,9 @@ function toEvent(r: Record<string, unknown>, lang: string): PublicEvent {
     capacity: toNumber(r.capacity),
     registered: toNumber(r.registered),
     price,
-    price_label: price > 0 ? `From ${formatPrice(price, lang)}` : "",
-    cover: "",
+    price_label: await priceLabel(price, lang),
+    // Private covers are never exposed to the public: only public media get a URL.
+    cover: coverPath !== null && Number(r.cover_is_public) === 1 ? `/attachments/${coverPath}` : "",
     url: `/events/${slug}`,
   };
 }
@@ -61,7 +112,7 @@ export async function upcomingEvents(db: Db, lang: string, limit = 24): Promise<
   const rows =
     await db.sql`${EVENT_SELECT(db)} WHERE e.status = 'published' AND e.starts_at >= ${toDbTime(new Date())}
     ORDER BY e.starts_at ASC LIMIT ${limit}`;
-  return (rows as Record<string, unknown>[]).map((r) => toEvent(r, lang));
+  return Promise.all((rows as Record<string, unknown>[]).map((r) => toEvent(r, lang)));
 }
 
 /** A published or closed event by slug. */
@@ -82,12 +133,21 @@ export interface PublicAgendaItem {
   month_label: string;
 }
 
-/** Upcoming public agenda entries. */
-export async function upcomingAgenda(db: Db, lang: string, limit = 60): Promise<PublicAgendaItem[]> {
+/**
+ * Upcoming public agenda entries, with month labels rendered in the caller's timezone.
+ * @param timeZone - IANA timezone for the month label (defaults to the institutional default).
+ */
+export async function upcomingAgenda(
+  db: Db,
+  lang: string,
+  limit = 60,
+  timeZone: string = DEFAULT_TIMEZONE,
+): Promise<PublicAgendaItem[]> {
   const rows =
     await db.sql`SELECT * FROM agendas WHERE visibility = 'public' AND ends_at >= ${toDbTime(new Date())}
     ORDER BY starts_at ASC LIMIT ${limit}`;
-  const month = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" });
+  const zone = resolveTimezone(timeZone);
+  const month = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: zone });
   return (rows as Record<string, unknown>[]).map((r) => {
     const start = fromDbTime(r.starts_at);
     return {

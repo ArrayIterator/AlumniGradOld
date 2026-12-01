@@ -3,6 +3,7 @@
  * (persisted in the `settings` / `modules` tables) and the dashboard client.
  */
 import { type ColorScheme, type ThemePolicy, validateArgon2id, validatePanelSlug } from "./policy";
+import { isValidTimezone } from "./timezones";
 
 /** Runtime-toggleable feature modules (`modules.module_key`). */
 export const MODULE_KEYS = [
@@ -35,7 +36,16 @@ export interface Settings {
   siteName: string;
   siteShortName: string;
   siteTagline: string;
+  /** Legacy language tag; {@link Settings.defaultLocale} is canonical for routing and rendering. */
   siteLanguage: string;
+  /** Institutional default timezone (IANA), for example `Asia/Jakarta`. */
+  defaultTimezone: string;
+  /** Canonical default locale (ISO 639-1), for example `id`. */
+  defaultLocale: string;
+  /** Locales offered to visitors (ISO 639-1); must include {@link Settings.defaultLocale}. */
+  enabledLocales: string[];
+  /** How the locale is selected from the URL / cookie / headers. */
+  localeRoutingMode: "prefix_optional" | "cookie_header";
   siteUrl: string;
   hostMode: "force_redirect" | "allow_any";
   panelSlug: string;
@@ -61,6 +71,10 @@ export const DEFAULT_SETTINGS: Settings = {
   siteShortName: "NIT",
   siteTagline: "Connecting 48,000 alumni across 62 countries",
   siteLanguage: "en",
+  defaultTimezone: "Asia/Jakarta",
+  defaultLocale: "id",
+  enabledLocales: ["id", "en"],
+  localeRoutingMode: "prefix_optional",
   siteUrl: "https://alumni.nit.ac.id",
   hostMode: "force_redirect",
   panelSlug: "dashboard",
@@ -154,6 +168,21 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
     typeof v === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(v)
       ? null
       : "Must be a language tag like en or id.",
+  defaultTimezone: (v) =>
+    typeof v === "string" && isValidTimezone(v)
+      ? null
+      : "Must be a valid IANA timezone such as Asia/Jakarta.",
+  defaultLocale: (v) =>
+    typeof v === "string" && /^[a-z]{2,3}$/.test(v) ? null : "Must be an ISO 639-1 locale such as id or en.",
+  enabledLocales: (v) => {
+    if (!Array.isArray(v) || v.length === 0) return "Must list at least one locale.";
+    for (const locale of v)
+      if (typeof locale !== "string" || !/^[a-z]{2,3}$/.test(locale))
+        return "Each locale must be an ISO 639-1 code such as id or en.";
+    if (new Set(v).size !== v.length) return "Locales must not repeat.";
+    return null;
+  },
+  localeRoutingMode: oneOf("prefix_optional", "cookie_header"),
   siteUrl: validateSiteUrl,
   hostMode: oneOf("force_redirect", "allow_any"),
   panelSlug: (v) => (typeof v === "string" ? validatePanelSlug(v) : "Must be a slug."),
@@ -173,6 +202,24 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
     typeof v === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) ? null : "Must be a theme slug.",
   publicNavigation: navigation,
 };
+
+/**
+ * Checks that the enabled locales include the default locale. Per-field validators cannot
+ * see other fields, so this runs in {@link validateSettingsPatch} when a patch changes both
+ * values; when a patch changes only one of them, the server must check the merged settings
+ * with this helper before saving.
+ * @param defaultLocale - canonical default locale, for example `id`.
+ * @param enabledLocales - locales offered to visitors.
+ * @returns an error message, or `null` when the default locale is included.
+ */
+export function validateEnabledLocalesIncludesDefault(
+  defaultLocale: string,
+  enabledLocales: readonly unknown[],
+): string | null {
+  return enabledLocales.includes(defaultLocale)
+    ? null
+    : `enabledLocales must include the default locale "${defaultLocale}".`;
+}
 
 /** Result of {@link validateSettingsPatch}. */
 export interface SettingsPatchResult {
@@ -199,6 +246,12 @@ export function validateSettingsPatch(input: unknown): SettingsPatchResult {
     const error = SETTING_VALIDATORS[name](value);
     if (error) errors[name] = error;
     else patch[name] = value;
+  }
+  const defaultLocale = patch.defaultLocale;
+  const enabledLocales = patch.enabledLocales;
+  if (typeof defaultLocale === "string" && Array.isArray(enabledLocales)) {
+    const crossError = validateEnabledLocalesIncludesDefault(defaultLocale, enabledLocales);
+    if (crossError) errors.enabledLocales = crossError;
   }
   return { patch: patch as Partial<Settings>, errors };
 }

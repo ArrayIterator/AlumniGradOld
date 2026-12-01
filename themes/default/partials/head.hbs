@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{!-- hreflang alternates and og:locale are emitted by the seo_head helper
+       (src/shared/theme.ts) and must not be duplicated here. --}}
   {{{seo_head}}}
   <link rel="stylesheet" href="{{asset "css/theme.css"}}">
   <style>:root { --accent: {{theme_config "accent_color"}}; }</style>

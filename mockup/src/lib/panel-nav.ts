@@ -5,7 +5,7 @@ export interface PanelNavItem {
   path: string;
   label: string;
   icon: string;
-  group: "Workspace" | "Content" | "Community" | "Operations" | "Commerce" | "System";
+  group: "Workspace" | "Content" | "Community" | "Operations" | "Commerce" | "System" | "Localization";
   module?: ModuleKey;
   keywords?: string;
 }
@@ -142,6 +142,20 @@ export const PANEL_NAV: PanelNavItem[] = [
     keywords: "handlebars hbs appearance",
   },
   {
+    path: "/translations",
+    label: "Translations",
+    icon: "languages",
+    group: "Localization",
+    keywords: "locale translation gettext scan theme strings json po",
+  },
+  {
+    path: "/timezone",
+    label: "Timezone & ISO",
+    icon: "clock",
+    group: "Localization",
+    keywords: "timezone locale iso 8601 iana routing",
+  },
+  {
     path: "/ai",
     label: "AI & MCP",
     icon: "bot",
@@ -163,6 +177,6 @@ export const PANEL_NAV: PanelNavItem[] = [
     label: "Settings",
     icon: "settings",
     group: "System",
-    keywords: "site url panel slug registration security geoip email",
+    keywords: "site url panel slug registration security geoip email locale timezone i18n",
   },
 ];

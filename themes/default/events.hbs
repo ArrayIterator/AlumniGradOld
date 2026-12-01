@@ -1,20 +1,20 @@
 {{> head}}
 {{> header}}
 <main class="container section">
-  <header class="archive-head"><span class="eyebrow">Gatherings & programs</span><h1>Events</h1></header>
+  <header class="archive-head"><span class="eyebrow">{{__ "Gatherings & programs"}}</span><h1>{{__ "Events"}}</h1></header>
   <div class="grid-3">
     {{#each items}}
       <article class="card">
         <a href="/events/{{slug}}" class="card-cover" style="background-image:url('{{cover}}')" aria-hidden="true" tabindex="-1"></a>
         <div class="card-body">
-          <div class="eyebrow">{{date_format start "ddd, D MMM YYYY · HH:mm"}}</div>
+          <div class="eyebrow">{{date_format start "ddd, D MMM YYYY · HH:mm" timeZone=@root.site.timezone}}</div>
           <h3><a href="/events/{{slug}}">{{title}}</a></h3>
           <p class="muted">{{venue}}</p>
-          <div class="meta">{{#if price}}{{price_label}}{{else}}Free{{/if}} · {{audience}}</div>
+          <div class="meta">{{#if price}}{{price_label}}{{else}}{{__ "Free"}}{{/if}} · {{audience}}</div>
         </div>
       </article>
     {{else}}
-      <p class="muted">No upcoming events yet. Check back soon.</p>
+      <p class="muted">{{__ "No upcoming events yet. Check back soon."}}</p>
     {{/each}}
   </div>
 </main>

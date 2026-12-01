@@ -2,16 +2,16 @@
 {{> header}}
 <main class="container narrow section">
   <header class="archive-head">
-    <span class="eyebrow">Institutional broadcasts</span>
-    <h1>Announcements</h1>
-    <p class="lead muted">Targeted updates by cohort, major, or for all members.</p>
+    <span class="eyebrow">{{__ "Institutional broadcasts"}}</span>
+    <h1>{{__ "Announcements"}}</h1>
+    <p class="lead muted">{{__ "Targeted updates by cohort, major, or for all members."}}</p>
   </header>
   <div class="announce-list large">
     {{#each items}}
       <a class="announce" href="{{url}}">
         <span class="badge">{{audience}}</span>
         <span><strong>{{title}}</strong><span class="muted block">{{excerpt body words=18}}</span></span>
-        <span class="muted">{{date_format published_at "D MMM YYYY"}}</span>
+        <span class="muted">{{date_format published_at "D MMM YYYY" timeZone=@root.site.timezone}}</span>
       </a>
     {{/each}}
   </div>

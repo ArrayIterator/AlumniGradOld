@@ -2,7 +2,7 @@
   <div class="container header-inner">
     <a class="brand" href="/">
       <span class="brand-mark">{{@root.site.short}}</span>
-      <span class="brand-text">{{@root.site.name}}<small>Alumni Association</small></span>
+      <span class="brand-text">{{@root.site.name}}<small>{{__ "Alumni Association"}}</small></span>
     </a>
     <nav class="nav" aria-label="Primary">
       {{#each @root.site.navigation}}
@@ -10,11 +10,18 @@
       {{/each}}
     </nav>
     <div class="header-actions">
+      {{#if @root.site.locales}}
+      <nav class="locale-switch" aria-label="{{__ "Language"}}">
+        {{#each @root.site.locales}}
+          <a href="/{{this}}{{@root.seo.path}}" hreflang="{{this}}" {{#if (eq this @root.site.lang)}}aria-current="true" class="active"{{/if}}>{{locale_flag this}} {{this}}</a>
+        {{/each}}
+      </nav>
+      {{/if}}
       <form class="search-mini" action="/search" method="get" role="search">
-        <input type="search" name="q" placeholder="Search…" value="{{@root.query}}" aria-label="Search">
+        <input type="search" name="q" placeholder="{{__ "Search…"}}" value="{{@root.query}}" aria-label="{{__ "Search"}}">
       </form>
-      <a class="btn btn-ghost" href="/portal/login">Member login</a>
-      <a class="btn btn-primary" href="/portal/register">Join</a>
+      <a class="btn btn-ghost" href="/portal/login">{{__ "Member login"}}</a>
+      <a class="btn btn-primary" href="/portal/register">{{_x "Join" "verb"}}</a>
     </div>
   </div>
 </header>

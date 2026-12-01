@@ -23,7 +23,9 @@ import {
   MockQr,
   Modal,
   PageHeader,
+  Pagination,
   Progress,
+  paginate,
   Segmented,
   Select,
   Stat,
@@ -49,13 +51,16 @@ import { useStore } from "../../lib/store";
 
 /** Institutional agenda with list/month views and `.ics` export. */
 export function AgendaPage() {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   const [kind, setKind] = useState("all");
   const [view, setView] = useState<"list" | "month">("list");
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
   const rows = agendas
     .filter((a) => kind === "all" || a.kind === kind)
     .sort((a, b) => a.start.localeCompare(b.start));
+  const paged = paginate(rows, page, 5);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -93,34 +98,40 @@ export function AgendaPage() {
         />
       </div>
       {view === "list" ? (
-        <Table
-          rows={rows}
-          rowKey={(a) => a.id}
-          columns={[
-            { key: "d", header: "When", cell: (a) => formatDateTime(a.start) },
-            {
-              key: "t",
-              header: "Title",
-              cell: (a) => (
-                <div>
-                  <p className="font-medium">{a.title}</p>
-                  {a.recurrence && <p className="text-xs text-slate-500">↻ {a.recurrence}</p>}
-                </div>
-              ),
-            },
-            {
-              key: "k",
-              header: "Kind",
-              cell: (a) => (
-                <Badge tone={a.kind === "academic" ? "sky" : a.kind === "institutional" ? "violet" : "amber"}>
-                  {a.kind}
-                </Badge>
-              ),
-            },
-            { key: "l", header: "Location", cell: (a) => a.location },
-            { key: "v", header: "Visibility", cell: (a) => <Badge>{a.visibility}</Badge> },
-          ]}
-        />
+        <>
+          <Table
+            rows={paged.items}
+            rowKey={(a) => a.id}
+            onRowClick={(a) => navigate(`/${slug}/agenda/${a.id}`)}
+            columns={[
+              { key: "d", header: "When", cell: (a) => formatDateTime(a.start) },
+              {
+                key: "t",
+                header: "Title",
+                cell: (a) => (
+                  <div>
+                    <p className="font-medium">{a.title}</p>
+                    {a.recurrence && <p className="text-xs text-slate-500">↻ {a.recurrence}</p>}
+                  </div>
+                ),
+              },
+              {
+                key: "k",
+                header: "Kind",
+                cell: (a) => (
+                  <Badge
+                    tone={a.kind === "academic" ? "sky" : a.kind === "institutional" ? "violet" : "amber"}
+                  >
+                    {a.kind}
+                  </Badge>
+                ),
+              },
+              { key: "l", header: "Location", cell: (a) => a.location },
+              { key: "v", header: "Visibility", cell: (a) => <Badge>{a.visibility}</Badge> },
+            ]}
+          />
+          <Pagination page={paged.page} pages={paged.pages} onPage={setPage} />
+        </>
       ) : (
         <Card padded={false}>
           <div className="grid grid-cols-7 border-b border-slate-200 text-center text-xs text-slate-500 dark:border-slate-800">
@@ -208,10 +219,52 @@ export function AgendaPage() {
   );
 }
 
+/** Agenda entry detail with recurrence and visibility. */
+export function AgendaDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const toast = useStore((s) => s.toast);
+  const a = agendas.find((x) => x.id === id);
+  if (!a) return <EmptyState icon={<LuCalendarPlus />} title="Agenda entry not found" />;
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={a.title}
+        description={`${formatDateTime(a.start)} – ${formatDateTime(a.end)} · ${a.location}`}
+        actions={
+          <Button
+            icon={<LuDownload />}
+            onClick={() => toast("agenda.ics exported (RFC 5545, TZID=Asia/Jakarta)", "info")}
+          >
+            Export .ics
+          </Button>
+        }
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card title="Kind">
+          <Badge tone={a.kind === "academic" ? "sky" : a.kind === "institutional" ? "violet" : "amber"}>
+            {a.kind}
+          </Badge>
+        </Card>
+        <Card title="Visibility">
+          <Badge>{a.visibility}</Badge>
+        </Card>
+        <Card title="Recurrence">
+          <p className="text-sm">{a.recurrence ?? "One-off"}</p>
+        </Card>
+      </div>
+      <Button variant="ghost" onClick={() => navigate(`/${slug}/agenda`)}>
+        ← Back to agenda
+      </Button>
+    </div>
+  );
+}
+
 /** Events list. */
 export function EventsList() {
   const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
+  const [page, setPage] = useState(1);
+  const paged = paginate(events, page, 5);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -228,7 +281,7 @@ export function EventsList() {
         }
       />
       <Table
-        rows={events}
+        rows={paged.items}
         rowKey={(e) => e.id}
         onRowClick={(e) => navigate(`/${slug}/events/${e.id}`)}
         columns={[
@@ -267,6 +320,7 @@ export function EventsList() {
           { key: "s", header: "Status", cell: (e) => <StatusBadge status={e.status} /> },
         ]}
       />
+      <Pagination page={paged.page} pages={paged.pages} onPage={setPage} />
     </div>
   );
 }
@@ -505,6 +559,7 @@ export function Scanner({ route }: { route: Route }) {
 
 /** Certificates, templates and digital ID cards. */
 export function CertificatesPage() {
+  const slug = useStore((s) => s.settings.panelSlug);
   const toast = useStore((s) => s.toast);
   const [tab, setTab] = useState("issued");
   return (
@@ -526,6 +581,7 @@ export function CertificatesPage() {
         <Table
           rows={certificates}
           rowKey={(c) => c.id}
+          onRowClick={(c) => navigate(`/${slug}/certificates/${c.id}`)}
           columns={[
             {
               key: "n",
@@ -591,6 +647,36 @@ export function CertificatesPage() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Certificate detail with verification link and template. */
+export function CertificateDetail({ id }: { id: string }) {
+  const slug = useStore((s) => s.settings.panelSlug);
+  const c = certificates.find((x) => x.id === id);
+  if (!c) return <EmptyState icon={<LuIdCard />} title="Certificate not found" />;
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={c.certNo}
+        description={`${c.participant} · ${c.eventTitle} · issued ${formatDate(c.issuedAt)}`}
+        actions={<Button to={`/verify/${encodeURIComponent(c.certNo)}`}>Verify page</Button>}
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card title="Template">
+          <p className="font-medium">{c.template}</p>
+        </Card>
+        <Card title="Participant">
+          <p className="font-medium">{c.participant}</p>
+        </Card>
+        <Card title="QR">
+          <MockQr value={c.certNo} size={96} />
+        </Card>
+      </div>
+      <Button variant="ghost" onClick={() => navigate(`/${slug}/certificates`)}>
+        ← Back to certificates
+      </Button>
     </div>
   );
 }

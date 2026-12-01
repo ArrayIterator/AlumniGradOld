@@ -1,16 +1,17 @@
 {{> head}}
 {{> header}}
 <main class="container narrow section">
-  <h1>Search</h1>
+  <h1>{{__ "Search"}}</h1>
   <form class="search-big" action="/search" method="get" role="search">
-    <input type="search" name="q" value="{{query}}" placeholder="Search stories, pages, events…" aria-label="Search">
-    <button class="btn btn-primary" type="submit">Search</button>
+    <input type="search" name="q" value="{{query}}" placeholder="{{__ "Search stories, pages, events…"}}" aria-label="{{__ "Search"}}">
+    <button class="btn btn-primary" type="submit">{{__ "Search"}}</button>
   </form>
-  <p class="muted">{{results.length}} results for “{{query}}”</p>
+  <p class="muted">{{_n "{{count}} result for '{{query}}'" "{{count}} results for '{{query}}'" count=total query=query}}</p>
   <ol class="results">
     {{#each results}}
       <li><a href="{{url}}"><span class="eyebrow">{{kind}}</span><strong>{{title}}</strong></a><p class="muted">{{excerpt body words=26}}</p></li>
     {{/each}}
   </ol>
+  {{{pagination}}}
 </main>
 {{> footer}}

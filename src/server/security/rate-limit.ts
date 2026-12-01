@@ -17,6 +17,48 @@ export interface RateLimiter {
   hit(key: string, limit: number, windowMs: number): RateDecision;
 }
 
+/** Per-method rate-limit budget: tighter for auth and other abuse-prone methods. */
+export interface MethodRateLimit {
+  limit: number;
+  windowMs: number;
+}
+
+/**
+ * Per-method budgets, keyed by RPC method name. Methods absent from the table use
+ * the global RPC budget (`RPC_RATE` in `app.ts`); the table only tightens methods
+ * that need it, so adding a method never silently weakens the global limit.
+ */
+export const METHOD_RATE_LIMITS: Readonly<Record<string, MethodRateLimit>> = {
+  "auth.login": { limit: 20, windowMs: 15 * 60_000 },
+  "member.register": { limit: 10, windowMs: 15 * 60_000 },
+  "translation.scan": { limit: 10, windowMs: 60_000 },
+  "translation.save": { limit: 60, windowMs: 60_000 },
+};
+
+/**
+ * Checks a method against its per-method budget (falling back to the supplied
+ * global budget when the method has no entry), keyed by method + client IP so one
+ * abusive client cannot exhaust another client's budget.
+ * @param limiter - storage backing the check.
+ * @param method - RPC method name, e.g. `auth.login`.
+ * @param ip - client IP, or `null` when unknown.
+ * @param globalLimit - global per-IP budget used when the method has no entry.
+ * @param globalWindowMs - window for the global budget.
+ * @returns the rate-limit decision for this method call.
+ */
+export function checkMethodRateLimit(
+  limiter: RateLimiter,
+  method: string,
+  ip: string | null,
+  globalLimit: number,
+  globalWindowMs: number,
+): RateDecision {
+  const budget = METHOD_RATE_LIMITS[method];
+  const limit = budget?.limit ?? globalLimit;
+  const windowMs = budget?.windowMs ?? globalWindowMs;
+  return limiter.hit(`method:${method}:${ip ?? "unknown"}`, limit, windowMs);
+}
+
 /** Sliding-window log kept in process memory; stale keys are swept lazily. */
 export class MemoryRateLimiter implements RateLimiter {
   #hits = new Map<string, number[]>();

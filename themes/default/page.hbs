@@ -1,11 +1,11 @@
 {{> head}}
 {{> header}}
 <main class="container narrow section">
-  <nav class="crumbs"><a href="/">Home</a> / <span>{{entry.title}}</span></nav>
+  <nav class="crumbs"><a href="/">{{__ "Home"}}</a> / <span>{{entry.title}}</span></nav>
   <article class="prose page">
     <h1>{{entry.title}}</h1>
     {{{entry.body}}}
-    <p class="muted small">Last updated {{date_format entry.updated_at "D MMMM YYYY"}}</p>
+    <p class="muted small">{{__ "Last updated"}} {{date_format entry.updated_at "D MMMM YYYY" timeZone=@root.site.timezone}}</p>
   </article>
 </main>
 {{> footer}}

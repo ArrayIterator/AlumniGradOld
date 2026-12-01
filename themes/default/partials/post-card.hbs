@@ -4,6 +4,6 @@
     <div class="eyebrow">{{category}}{{#if audience}} · {{audience}}{{/if}}</div>
     <h3><a href="{{url}}">{{title}}</a></h3>
     <p class="muted">{{excerpt body words=22}}</p>
-    <div class="meta">{{author}} · {{date_format published_at "D MMM YYYY"}}</div>
+    <div class="meta">{{author}} · {{date_format published_at "D MMM YYYY" timeZone=@root.site.timezone}}</div>
   </div>
 </article>

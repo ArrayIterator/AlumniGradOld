@@ -18,17 +18,89 @@ export interface Migration {
 }
 
 /**
- * Splits a migration into executable statements, dropping `--` comment lines.
+ * Splits a migration into executable statements, dropping `--` line comments and
+ * block comments. The scan is quote-aware: a `;` inside a single-quoted
+ * string (with doubled-quote escapes), a double-quoted identifier, a backticked identifier,
+ * or a PostgreSQL dollar-quoted body never splits a statement, and neither
+ * does a `--` inside a string.
  * @returns non-empty statements without their trailing semicolon.
  */
 export function splitStatements(sql: string): string[] {
-  return sql
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith("--"))
-    .join("\n")
-    .split(/;\s*(?:\n|$)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const statements: string[] = [];
+  let current = "";
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const ch = sql[i] as string;
+    const next = sql[i + 1] as string;
+    // Line comment: skip to (not including) the newline.
+    if (ch === "-" && next === "-") {
+      while (i < n && sql[i] !== "\n") i++;
+      continue;
+    }
+    // Block comment: skip to the closing */.
+    if (ch === "/" && next === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      i = end === -1 ? n : end + 2;
+      continue;
+    }
+    // Single-quoted string literal: copy verbatim, honouring '' escapes.
+    if (ch === "'") {
+      current += ch;
+      i++;
+      while (i < n) {
+        current += sql[i] as string;
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            current += "'";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    // Double-quoted identifier or backticked identifier: copy verbatim.
+    if (ch === '"' || ch === "`") {
+      const quote = ch;
+      current += ch;
+      i++;
+      while (i < n && sql[i] !== quote) {
+        current += sql[i] as string;
+        i++;
+      }
+      if (i < n) {
+        current += sql[i] as string;
+        i++;
+      }
+      continue;
+    }
+    // PostgreSQL dollar-quoted body ($$…$$ or $tag$…$tag$): copy verbatim.
+    if (ch === "$") {
+      const tag = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(i));
+      if (tag) {
+        const open = tag[0];
+        const end = sql.indexOf(open, i + open.length);
+        const stop = end === -1 ? n : end + open.length;
+        current += sql.slice(i, stop);
+        i = stop;
+        continue;
+      }
+    }
+    if (ch === ";") {
+      if (current.trim()) statements.push(current.trim());
+      current = "";
+      i++;
+      continue;
+    }
+    current += ch;
+    i++;
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
 }
 
 /** Loads migration files sorted by version. */

@@ -1,4 +1,9 @@
-/** Loads a theme directory from disk into a validated, compiled {@link ThemeRuntime}. */
+/**
+ * Loads a theme directory from disk into a validated, compiled {@link ThemeRuntime},
+ * together with the core and theme locale bundles for every supported locale.
+ * Missing locale files are not an error: the locale simply contributes an empty bundle
+ * and lookups fall back through the layered resolution (see `src/shared/theme.ts`).
+ */
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -7,6 +12,8 @@ import {
   type TemplateName,
   type ThemeManifest,
   type ThemeRuntime,
+  type TranslationBundle,
+  type TranslationDictionary,
   themeConfigDefaults,
   validateTheme,
 } from "../../shared/theme";
@@ -21,11 +28,58 @@ export interface LoadedTheme {
 export const THEME_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
+ * Reads one `<locale>.json` bundle, keeping only string → string entries.
+ * @param dir - directory holding the bundle (e.g. `locales/` or `themes/<slug>/locales/`).
+ * @param locale - ISO 639-1 locale, e.g. `id`.
+ * @returns the bundle, or an empty bundle when the file is missing or malformed.
+ */
+export async function loadLocaleBundle(dir: string, locale: string): Promise<TranslationBundle> {
+  try {
+    const file = Bun.file(join(dir, `${locale}.json`));
+    if (!(await file.exists())) return {};
+    const parsed: unknown = await file.json();
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    const bundle: TranslationBundle = {};
+    for (const [key, value] of Object.entries(parsed)) if (typeof value === "string") bundle[key] = value;
+    return bundle;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Loads every supported locale's core and theme bundles.
+ * @param localesDir - core bundles directory (`locales/` at the repository root).
+ * @param themeDir - active theme directory holding `locales/<locale>.json`.
+ * @param locales - locales to load, in preference order.
+ * @returns per-locale core and theme dictionaries (empty per locale when files are absent).
+ */
+export async function loadLocaleDictionaries(
+  localesDir: string,
+  themeDir: string,
+  locales: readonly string[],
+): Promise<{ core: TranslationDictionary; theme: TranslationDictionary }> {
+  const core: TranslationDictionary = {};
+  const theme: TranslationDictionary = {};
+  for (const locale of locales) {
+    core[locale] = await loadLocaleBundle(localesDir, locale);
+    theme[locale] = await loadLocaleBundle(join(themeDir, "locales"), locale);
+  }
+  return { core, theme };
+}
+
+/**
  * Reads `theme.json`, every known `*.hbs` template and `partials/*.hbs`, validates the set and compiles it.
  * @param version - cache-busting token appended to asset URLs.
+ * @param localesDir - core `locales/` directory; defaults to `<themesDir>/../locales`.
  * @throws when the slug is malformed or the theme fails validation.
  */
-export async function loadTheme(themesDir: string, slug: string, version: string): Promise<LoadedTheme> {
+export async function loadTheme(
+  themesDir: string,
+  slug: string,
+  version: string,
+  localesDir: string = join(themesDir, "..", "locales"),
+): Promise<LoadedTheme> {
   if (!THEME_SLUG_PATTERN.test(slug)) throw new Error(`Invalid theme slug: ${slug}`);
   const dir = join(themesDir, slug);
   const manifest = (await Bun.file(join(dir, "theme.json")).json()) as ThemeManifest;
@@ -44,11 +98,19 @@ export async function loadTheme(themesDir: string, slug: string, version: string
     new Set(Object.keys(partials)),
   );
   if (problems.length) throw new Error(`Theme "${slug}" is invalid: ${problems.join("; ")}`);
+  const defaultLocale = manifest.defaultLocale ?? "id";
+  const supportedLocales = manifest.supportedLocales?.length
+    ? [defaultLocale, ...manifest.supportedLocales.filter((locale) => locale !== defaultLocale)]
+    : [defaultLocale];
+  const dictionaries = await loadLocaleDictionaries(localesDir, dir, supportedLocales);
   const runtime = createThemeRuntime({
     templates,
     partials,
     assetUrl: (path) => `/assets/themes/${slug}/${path.replace(/^\/+/, "")}?v=${encodeURIComponent(version)}`,
     config: themeConfigDefaults(manifest),
+    locale: defaultLocale,
+    defaultLocale,
+    dictionaries,
   });
   return { manifest, runtime };
 }
