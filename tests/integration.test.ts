@@ -38,7 +38,7 @@ function context(locale: "id" | "en", path = "/"): PreviewContext {
       enabledLocales: ["id", "en"],
       year: 2026,
       navigation: [
-        { label: "Stories", url: "/archive/stories", active: false },
+        { label: "Stories", url: "/category/stories", active: false },
         { label: "Events", url: "/events", active: false },
       ],
       modules: { forum: true, careers: true, commerce: true, agenda: true, events: true },

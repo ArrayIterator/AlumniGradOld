@@ -3,14 +3,14 @@
 <main>
   <header class="post-hero" style="background-image:linear-gradient(180deg,rgba(2,6,23,.15),rgba(2,6,23,.75)),url('{{entry.cover}}')">
     <div class="container narrow">
-      <a class="pill" href="/archive/{{lowercase entry.category}}">{{entry.category}}</a>
+      <a class="pill" href="/{{@root.site.categoryBase}}/{{lowercase entry.category}}">{{entry.category}}</a>
       <h1>{{entry.title}}</h1>
       <div class="meta">{{__ "By"}} {{entry.author}} · {{date_format entry.published_at "D MMMM YYYY" timeZone=@root.site.timezone}}{{#if (theme_config "show_reading_time")}} · {{reading_time entry.body}} {{__ "min read"}}{{/if}}</div>
     </div>
   </header>
   <article class="container narrow section prose">
     {{{entry.body}}}
-    {{#if entry.tags.length}}<div class="tags">{{#each entry.tags}}<a class="tag" href="/archive/{{this}}">#{{this}}</a>{{/each}}</div>{{/if}}
+    {{#if entry.tags.length}}<div class="tags">{{#each entry.tags}}<a class="tag" href="/{{@root.site.tagBase}}/{{this}}">#{{this}}</a>{{/each}}</div>{{/if}}
   </article>
   {{#if related.length}}
   <section class="container section">

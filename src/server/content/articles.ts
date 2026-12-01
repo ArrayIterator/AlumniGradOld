@@ -41,6 +41,66 @@ export interface Article {
 export const articleUrl = (type: ArticleType, slug: string): string =>
   type === "announcement" ? `/announcements/${slug}` : `/${type}/${slug}`;
 
+/** Taxonomy a `terms` row belongs to (`terms.taxonomy`, migration 0001). */
+export type Taxonomy = "category" | "tag";
+
+/** One row of the `terms` table: a category or tag articles link to via `article_terms`. */
+export interface Term {
+  id: string;
+  taxonomy: Taxonomy;
+  slug: string;
+  name: string;
+}
+
+const toTerm = (r: Record<string, unknown>): Term => ({
+  id: String(r.id),
+  taxonomy: r.taxonomy as Taxonomy,
+  slug: String(r.slug),
+  name: String(r.name),
+});
+
+/**
+ * Finds one taxonomy term by its URL slug.
+ * @returns the term, or `null` when no term with that taxonomy/slug exists.
+ */
+export async function findTerm(db: Db, taxonomy: Taxonomy, slug: string): Promise<Term | null> {
+  const rows = await db.sql`SELECT * FROM terms WHERE taxonomy = ${taxonomy} AND slug = ${slug}`;
+  return rows[0] ? toTerm(rows[0] as Record<string, unknown>) : null;
+}
+
+/**
+ * Lists the terms attached to one article, categories first, then tags.
+ * @returns terms in slug order within each taxonomy.
+ */
+export async function listTermsForArticle(db: Db, articleId: string): Promise<Term[]> {
+  const rows = await db.sql`SELECT t.* FROM terms t
+    JOIN article_terms at ON at.term_id = t.id
+    WHERE at.article_id = ${articleId}
+    ORDER BY CASE WHEN t.taxonomy = 'category' THEN 0 ELSE 1 END, t.slug`;
+  return (rows as Record<string, unknown>[]).map(toTerm);
+}
+
+/**
+ * Lists publicly visible articles carrying one taxonomy term, newest first.
+ * @returns the term plus its page of articles and total, or `null` when the term does not exist.
+ */
+export async function listPublicByTerm(
+  db: Db,
+  taxonomy: Taxonomy,
+  slug: string,
+  limit: number,
+  offset = 0,
+): Promise<{ term: Term; items: Article[]; total: number } | null> {
+  const term = await findTerm(db, taxonomy, slug);
+  if (!term) return null;
+  const join = db.sql`JOIN article_terms at ON at.article_id = a.id
+    JOIN terms t ON t.id = at.term_id AND t.taxonomy = ${taxonomy} AND t.slug = ${slug}`;
+  const rows = await db.sql`${SELECT(db)} ${join} WHERE ${visible(db)}
+    ORDER BY a.published_at DESC, a.id DESC LIMIT ${limit} OFFSET ${offset}`;
+  const [count] = await db.sql`SELECT COUNT(*) AS n FROM articles a ${join} WHERE ${visible(db)}`;
+  return { term, items: (rows as Record<string, unknown>[]).map(toArticle), total: toNumber(count?.n) };
+}
+
 const SELECT = (db: Db) => db.sql`
   SELECT a.*, u.display_name AS author_name, m.storage_path AS cover_path, m.is_public AS cover_is_public
   FROM articles a LEFT JOIN users u ON u.id = a.author_id

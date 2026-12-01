@@ -280,7 +280,7 @@ describe("articles and public rendering", () => {
     expect(html).toContain(
       '<link rel="canonical" href="https://alumni.owlgraduation.example/post/reunion-2026">',
     );
-    expect(await (await app.get("/archive/stories")).text()).toContain("/post/reunion-2026");
+    expect(await (await app.get("/category/stories")).text()).toContain("/post/reunion-2026");
     expect(await (await app.get("/search?q=reunion")).text()).toContain("/post/reunion-2026");
     expect(await (await app.get("/")).text()).toContain("/post/reunion-2026");
   });
@@ -323,7 +323,7 @@ describe("articles and public rendering", () => {
     );
     const html = await (await app.get("/post/mirror")).text();
     expect(html).toContain('<link rel="canonical" href="https://news.example.org/mirror">');
-    expect(html).toContain('href="/archive/stories"');
+    expect(html).toContain('href="/category/stories"');
     const bad = await app.rpc(
       "article.save",
       { type: "post", title: "Bad", slug: "bad", body: "x", canonicalUrl: "https://exa mple.org/" },

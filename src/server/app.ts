@@ -38,7 +38,7 @@ function escapeXml(value: string): string {
 
 /**
  * Builds the public sitemap: the home page, one locale home per enabled locale,
- * the archives, and every publicly visible page. Module-gated archives only
+ * the taxonomy listings, and every publicly visible page. Module-gated listings only
  * appear while their module is enabled.
  * @param pub - public request carrying the database, settings and modules.
  * @returns the sitemap XML document.
@@ -49,11 +49,11 @@ async function sitemapXml(pub: PublicRequest): Promise<string> {
   const paths = [
     "/",
     ...enabledLocalesFor(pub.theme, pub.site).map((locale) => `/${locale}/`),
-    "/archive/stories",
+    `/${pub.site.categoryBase}/stories`,
     "/announcements",
     ...(pub.modules.events ? ["/events"] : []),
     ...(pub.modules.agenda ? ["/agenda"] : []),
-    ...(pub.modules.careers ? ["/archive/careers"] : []),
+    ...(pub.modules.careers ? [`/${pub.site.categoryBase}/careers`] : []),
     ...pages.items.map((page) => `/page/${page.slug}`),
   ];
   return [
@@ -326,13 +326,26 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
         ...(cookieHeader !== undefined ? { cookieHeader } : {}),
         ...(acceptLanguage !== undefined ? { acceptLanguage } : {}),
       };
-      const html = (page: { status: number; html: string }, extra: Record<string, string> = {}) =>
-        withHeaders(
+      const html = (
+        page: { status: number; html: string; redirect?: string },
+        extra: Record<string, string> = {},
+      ) => {
+        // Retired `/archive/*` URLs come back as 301s from `renderPublic`;
+        // the `Location` is absolutized against the request URL.
+        if (page.redirect)
+          return withHeaders(
+            new Response(null, {
+              status: 301,
+              headers: { location: new URL(page.redirect, url).toString(), ...extra },
+            }),
+          );
+        return withHeaders(
           new Response(page.html, {
             status: page.status,
             headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...extra },
           }),
         );
+      };
       if (site.maintenanceMode && !(await findSession(db, "users", readCookie(req, SESSION_COOKIE.users))))
         return html(maintenancePage(pub, MAINTENANCE_RETRY_AFTER), {
           "retry-after": String(MAINTENANCE_RETRY_AFTER),

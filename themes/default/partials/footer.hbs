@@ -9,7 +9,7 @@
       <a href="/announcements">{{__ "Announcements"}}</a>
       {{#if @root.site.modules.events}}<a href="/events">{{__ "Events"}}</a>{{/if}}
       {{#if @root.site.modules.agenda}}<a href="/agenda">{{__ "Agenda"}}</a>{{/if}}
-      {{#if @root.site.modules.careers}}<a href="/archive/careers">{{__ "Careers"}}</a>{{/if}}
+      {{#if @root.site.modules.careers}}<a href="/{{@root.site.categoryBase}}/careers">{{__ "Careers"}}</a>{{/if}}
     </div>
     <div>
       <h4>{{__ "Association"}}</h4>

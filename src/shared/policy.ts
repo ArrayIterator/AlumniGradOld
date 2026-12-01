@@ -69,6 +69,59 @@ export function validatePanelSlug(slug: string): string | null {
   return null;
 }
 
+/** Slug rule for a WordPress-style taxonomy base (`category`, `tag`, or a custom base). */
+export const TAXONOMY_BASE_PATTERN = /^(?=.{2,32}$)[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * First URL segments a taxonomy base can never use: every existing public
+ * route, the retired `archive` base (kept unambiguous for its 301 redirects),
+ * the default panel slug, and the enabled locale codes (`id`/`en` would be
+ * stripped as locale prefixes before routing ever sees them).
+ */
+export const TAXONOMY_BASE_RESERVED: readonly string[] = [
+  "api",
+  "oauth",
+  "portal",
+  "attachments",
+  "assets",
+  "client",
+  "login",
+  "logout",
+  "register",
+  "forgot",
+  "search",
+  "post",
+  "page",
+  "announcements",
+  "events",
+  "agenda",
+  "archive",
+  "feed",
+  "sitemap",
+  "robots",
+  "well-known",
+  "static",
+  "dist",
+  "screens",
+  "maintenance",
+  "error",
+  "verify",
+  "dashboard",
+  "id",
+  "en",
+];
+
+/**
+ * Validates a proposed taxonomy base slug.
+ * @returns an error message, or `null` when valid.
+ */
+export function validateTaxonomyBase(slug: string): string | null {
+  if (!TAXONOMY_BASE_PATTERN.test(slug))
+    return "2–32 chars: lowercase letters, digits and single hyphens (no leading/trailing hyphen).";
+  if (TAXONOMY_BASE_RESERVED.includes(slug)) return `"${slug}" is a reserved system route.`;
+  return null;
+}
+
 /** Argon2id defaults and floors (memory in KiB). */
 export const ARGON2ID_POLICY = {
   defaultMemoryKib: 20480,

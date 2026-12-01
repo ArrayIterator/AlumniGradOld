@@ -5,6 +5,11 @@
  * Locale routing is `prefix_optional` (see {@link resolveLocalePrefix}): `/id/...` and `/en/...`
  * render in that locale, an unprefixed path renders in the default locale, and an unknown
  * locale-looking prefix (e.g. `/fr/...`) renders the 404 view instead of crashing.
+ * Listings use WordPress-style taxonomy URLs: `/<categoryBase>/<slug>` for kind
+ * listings (`stories`, `careers`) and `terms` rows with `taxonomy = 'category'`,
+ * `/<tagBase>/<slug>` for `terms` rows with `taxonomy = 'tag'` (bases default
+ * to `category` / `tag` and are configurable via `setting.update`). The retired
+ * `/archive/*` URLs 301-redirect to their new equivalents and serve no content.
  * When `site.localeRoutingMode` is `cookie_header`, the locale comes from the `locale`
  * cookie (falling back to `Accept-Language`, then the default locale) and URL prefixes
  * are not stripped.
@@ -22,7 +27,10 @@ import {
   type ArticleType,
   findPublic,
   listPublic,
+  listPublicByTerm,
+  listTermsForArticle,
   searchPublicPage,
+  type Taxonomy,
 } from "../content/articles";
 import { type EmploymentType, listJobs } from "../content/careers";
 import { findEvent, upcomingAgenda, upcomingEvents } from "../content/events";
@@ -47,24 +55,38 @@ export interface PublicRequest {
   enabledLocales?: string[];
 }
 
-/** A rendered page plus its HTTP status. */
+/** A rendered page plus its HTTP status; `redirect` is a 301 `Location` path (see {@link renderPublic}). */
 export interface PublicPage {
   status: number;
   html: string;
+  /**
+   * When set, the response is a 301 redirect to this site-relative path
+   * (locale prefix and query string already included); `html` is empty.
+   * `app.ts` absolutizes it against the request URL for the `Location` header.
+   */
+  redirect?: string;
 }
 
 const PAGE_SIZE = 12;
 
-/** Public route prefixes owned by a module; navigation to them is hidden while it is off. */
-const MODULE_ROUTES: readonly [string, ModuleKey][] = [
-  ["/events", "events"],
-  ["/agenda", "agenda"],
-  ["/archive/careers", "careers"],
-];
+/**
+ * Public route prefixes owned by a module; navigation to them is hidden while it is off.
+ * The careers listing lives under the configured category base, with the retired
+ * `/archive/careers` URL kept in the list so a stored navigation entry pointing
+ * at the old URL is hidden too while the module is off.
+ */
+function moduleRoutes(site: Settings): readonly [string, ModuleKey][] {
+  return [
+    ["/events", "events"],
+    ["/agenda", "agenda"],
+    [`/${site.categoryBase}/careers`, "careers"],
+    ["/archive/careers", "careers"],
+  ];
+}
 
-function moduleOff(modules: Record<ModuleKey, boolean>, url: string): boolean {
+function moduleOff(modules: Record<ModuleKey, boolean>, site: Settings, url: string): boolean {
   const path = url.split(/[?#]/, 1)[0] ?? url;
-  return MODULE_ROUTES.some(
+  return moduleRoutes(site).some(
     ([prefix, key]) => !modules[key] && (path === prefix || path.startsWith(`${prefix}/`)),
   );
 }
@@ -114,7 +136,7 @@ export interface LocaleRouting {
 
 /**
  * Resolves `prefix_optional` locale routing for one path.
- * @param pathname - request path, e.g. `/en/archive/stories`.
+ * @param pathname - request path, e.g. `/en/category/stories`.
  * @param enabledLocales - locales the active theme supports.
  * @param defaultLocale - locale used when the path carries no prefix.
  * @returns the effective locale, the locale-stripped path, and whether the prefix was unknown.
@@ -240,13 +262,15 @@ function baseContext(
       enabledLocales: locales,
       year: new Date().getUTCFullYear(),
       navigation: site.publicNavigation
-        .filter((n) => !moduleOff(req.modules, n.url))
+        .filter((n) => !moduleOff(req.modules, site, n.url))
         .map((n) => ({
           label: n.label,
           url: n.url,
           active: n.url === "/" ? path === "/" : path === n.url || path.startsWith(`${n.url}/`),
         })),
       modules: req.modules,
+      categoryBase: site.categoryBase,
+      tagBase: site.tagBase,
     },
     locale: lang,
     theme: { policy: site.themePolicy, default: site.defaultTheme },
@@ -322,6 +346,11 @@ async function articlePage(req: PublicRequest, type: ArticleType, slug: string):
     type === "post"
       ? (await listPublic(req.db, "post", 4)).items.filter((a) => a.id !== article.id).slice(0, 3)
       : [];
+  // Tag pills link to `/<tagBase>/<slug>`; the terms live in `terms` /
+  // `article_terms` (migration 0001) — no tag taxonomy exists anywhere else.
+  const terms = await listTermsForArticle(req.db, article.id);
+  const rendered = entry(article);
+  rendered.tags = terms.filter((t) => t.taxonomy === "tag").map((t) => t.slug);
   const seo = {
     title: pageTitle(req.site, article.seoTitle ?? article.title),
     description: article.seoDescription ?? article.excerpt ?? req.site.siteTagline,
@@ -329,7 +358,7 @@ async function articlePage(req: PublicRequest, type: ArticleType, slug: string):
     noindex: article.noindex,
     ...(article.canonicalUrl ? { canonical: article.canonicalUrl } : {}),
   };
-  return render(req, type, 200, seo, { entry: entry(article), related: related.map(card) });
+  return render(req, type, 200, seo, { entry: rendered, related: related.map(card) });
 }
 
 async function listPage(
@@ -356,12 +385,95 @@ async function listPage(
 }
 
 /**
+ * Renders the open-jobs listing (`/<categoryBase>/careers`).
+ * @param req - public request (locale-stripped URL).
+ */
+async function careersPage(req: PublicRequest): Promise<PublicPage> {
+  const page = pageNumber(req.url);
+  // `listJobs` is keyset-paginated, so one call fetches the first `page`
+  // windows and the requested window is sliced out, keeping the listing's
+  // `?page=` links working. The page cap bounds that fetch (100 × 12 rows).
+  if (page > 100) return notFound(req);
+  const { items, total } = await listJobs(req.db, {
+    status: "open",
+    limit: PAGE_SIZE * page,
+    locale: req.locale ?? DEFAULT_LOCALE,
+  });
+  const jobs = items.slice((page - 1) * PAGE_SIZE);
+  if (page > 1 && jobs.length === 0) return notFound(req);
+  return render(
+    req,
+    "archive",
+    200,
+    { title: pageTitle(req.site, "Careers"), description: "Open roles shared by the alumni community." },
+    {
+      archive: {
+        kind: "Careers",
+        title: "Careers",
+        description: "Open roles shared by the alumni community.",
+      },
+      items: jobs.map((job) => {
+        const summary = [job.company, job.location ?? "", EMPLOYMENT_LABEL[job.employmentType]]
+          .filter((part) => part !== "")
+          .join(" · ");
+        return {
+          title: job.title,
+          slug: job.id,
+          // No public job detail page exists; cards link back to the listing.
+          url: `/${req.site.categoryBase}/careers`,
+          body: summary,
+          excerpt: summary,
+          author: job.company,
+          category: "Careers",
+          cover: "",
+          audience: "",
+          published_at: job.postedAt,
+          updated_at: job.postedAt,
+        };
+      }),
+      pagination: {
+        page,
+        pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+        base: req.url.pathname,
+      },
+    },
+  );
+}
+
+/**
+ * Renders a taxonomy-term listing (`/<categoryBase>/<slug>` or `/<tagBase>/<slug>`).
+ * @param req - public request (locale-stripped URL).
+ * @param taxonomy - which `terms` taxonomy the slug is resolved against.
+ * @param slug - term slug from the URL.
+ * @returns the listing, or the 404 view when the term does not exist.
+ */
+async function termPage(req: PublicRequest, taxonomy: Taxonomy, slug: string): Promise<PublicPage> {
+  const page = pageNumber(req.url);
+  const found = await listPublicByTerm(req.db, taxonomy, slug, PAGE_SIZE, (page - 1) * PAGE_SIZE);
+  if (!found) return notFound(req);
+  if (page > 1 && found.items.length === 0) return notFound(req);
+  const kind = taxonomy === "category" ? "Category" : "Tag";
+  return render(
+    req,
+    "archive",
+    200,
+    { title: pageTitle(req.site, found.term.name) },
+    {
+      archive: { kind, title: found.term.name, description: "" },
+      items: found.items.map(card),
+      pagination: { page, pages: Math.max(1, Math.ceil(found.total / PAGE_SIZE)), base: req.url.pathname },
+    },
+  );
+}
+
+/**
  * Routes a public GET request, applying locale routing first. In `prefix_optional`
  * mode a leading `/<locale>/` segment (when enabled) is stripped and becomes the
  * request locale, an unprefixed path keeps the default locale, and an unknown locale
  * prefix renders 404. In `cookie_header` mode the locale comes from the `locale`
  * cookie (then `Accept-Language`, then the default) and the path is not stripped.
- * @returns the rendered page, or the 404 view for unknown paths and disabled modules.
+ * @returns the rendered page, a 301 redirect for retired `/archive/*` URLs, or the
+ * 404 view for unknown paths and disabled modules.
  */
 export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
   const { db, site, url, modules } = req;
@@ -390,6 +502,21 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
     enabledLocales: routing.enabledLocales,
   };
   if (routing.unknownLocale) return notFound(localized);
+
+  // Locale prefix as requested (`/en/...`), kept on 301 targets so a prefixed
+  // old URL redirects to the prefixed new URL. Empty in `cookie_header` mode,
+  // where URL prefixes are not locale markers.
+  const rawFirst = url.pathname.split("/").filter(Boolean)[0];
+  const localePrefix =
+    site.localeRoutingMode === "cookie_header" || rawFirst === undefined || !enabledLocales.includes(rawFirst)
+      ? ""
+      : `/${rawFirst}`;
+  /** Builds a 301 redirect to a new taxonomy URL, preserving the query string. */
+  const redirect = (path: string): PublicPage => ({
+    status: 301,
+    html: "",
+    redirect: `${localePrefix}${path}${localized.url.search}`,
+  });
 
   const parts = localized.url.pathname.split("/").filter(Boolean);
   const [first, second, extra] = parts;
@@ -425,64 +552,44 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
           "Announcements",
           `Official notices from ${site.siteName}.`,
         );
-  if (first === "archive" && (second === undefined || second === "stories"))
-    return listPage(
-      localized,
-      "post",
-      "archive",
-      "Stories",
-      `News and stories from the ${site.siteShortName} community.`,
-    );
-  if (first === "archive" && second === "careers" && modules.careers) {
-    const page = pageNumber(localized.url);
-    // `listJobs` is keyset-paginated, so one call fetches the first `page`
-    // windows and the requested window is sliced out, keeping the archive's
-    // `?page=` links working. The page cap bounds that fetch (100 × 12 rows).
-    if (page > 100) return notFound(localized);
-    const { items, total } = await listJobs(db, {
-      status: "open",
-      limit: PAGE_SIZE * page,
-      locale: localized.locale ?? defaultLocale,
-    });
-    const jobs = items.slice((page - 1) * PAGE_SIZE);
-    if (page > 1 && jobs.length === 0) return notFound(localized);
-    return render(
-      localized,
-      "archive",
-      200,
-      { title: pageTitle(site, "Careers"), description: "Open roles shared by the alumni community." },
-      {
-        archive: {
-          kind: "Careers",
-          title: "Careers",
-          description: "Open roles shared by the alumni community.",
-        },
-        items: jobs.map((job) => {
-          const summary = [job.company, job.location ?? "", EMPLOYMENT_LABEL[job.employmentType]]
-            .filter((part) => part !== "")
-            .join(" · ");
-          return {
-            title: job.title,
-            slug: job.id,
-            // No public job detail page exists; cards link back to the archive.
-            url: "/archive/careers",
-            body: summary,
-            excerpt: summary,
-            author: job.company,
-            category: "Careers",
-            cover: "",
-            audience: "",
-            published_at: job.postedAt,
-            updated_at: job.postedAt,
-          };
-        }),
-        pagination: {
-          page,
-          pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-          base: localized.url.pathname,
-        },
-      },
-    );
+  // Retired `/archive/*` URLs serve no content: they 301 to their WordPress-style
+  // equivalents. Bare `/archive` was the stories listing. A careers redirect
+  // is only issued while the module is on — with it off the old URL 404s, as
+  // the listing itself did. Any other `/archive/<slug>` never was a route.
+  if (first === "archive") {
+    if (second === undefined || second === "stories") return redirect(`/${site.categoryBase}/stories`);
+    if (second === "careers") {
+      if (!modules.careers) return notFound(localized);
+      return redirect(`/${site.categoryBase}/careers`);
+    }
+    return notFound(localized);
+  }
+  // Category listings: built-in kind slugs first (`stories` = posts, `careers` =
+  // open jobs), then `terms` rows with `taxonomy = 'category'`. A kind slug
+  // shadows a same-named term. Announcements, events and agenda keep their
+  // standalone routes (`/announcements`, `/events`, `/agenda`) and are not
+  // categories; `/<categoryBase>` with no slug has no index page.
+  if (first === site.categoryBase) {
+    if (second === undefined) return notFound(localized);
+    if (second === "stories")
+      return listPage(
+        localized,
+        "post",
+        "archive",
+        "Stories",
+        `News and stories from the ${site.siteShortName} community.`,
+      );
+    if (second === "careers") {
+      if (!modules.careers) return notFound(localized);
+      return careersPage(localized);
+    }
+    return termPage(localized, "category", second);
+  }
+  // Tag listings resolve only against `terms` rows with `taxonomy = 'tag'`;
+  // an unknown tag 404s — there is no free-text fallback.
+  if (first === site.tagBase) {
+    if (second === undefined) return notFound(localized);
+    return termPage(localized, "tag", second);
   }
   if (first === "search" && !second) {
     const query = (localized.url.searchParams.get("q") ?? "").trim().slice(0, 120);

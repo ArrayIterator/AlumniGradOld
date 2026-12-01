@@ -30,7 +30,7 @@
   {{/if}}
 
   <section class="container section">
-    <div class="section-head"><h2>{{__ "Latest stories"}}</h2><a href="/archive/stories">{{__ "All stories"}} →</a></div>
+    <div class="section-head"><h2>{{__ "Latest stories"}}</h2><a href="/{{@root.site.categoryBase}}/stories">{{__ "All stories"}} →</a></div>
     <div class="grid-3">{{#each posts}}{{> post-card}}{{/each}}</div>
   </section>
 

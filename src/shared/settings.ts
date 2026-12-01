@@ -2,7 +2,13 @@
  * Superadmin-governed settings and runtime modules: the typed contract shared by the server
  * (persisted in the `settings` / `modules` tables) and the dashboard client.
  */
-import { type ColorScheme, type ThemePolicy, validateArgon2id, validatePanelSlug } from "./policy";
+import {
+  type ColorScheme,
+  type ThemePolicy,
+  validateArgon2id,
+  validatePanelSlug,
+  validateTaxonomyBase,
+} from "./policy";
 import { isValidTimezone } from "./timezones";
 
 /** Runtime-toggleable feature modules (`modules.module_key`). */
@@ -74,6 +80,18 @@ export interface Settings {
   argonMemoryKib: number;
   argonParallelism: number;
   activeTheme: string;
+  /**
+   * WordPress-style permalink base for kind listings: `/<categoryBase>/stories`
+   * and `/<categoryBase>/careers`, plus `/<categoryBase>/<slug>` for rows in
+   * the `terms` table with `taxonomy = 'category'`. Defaults to `category`.
+   */
+  categoryBase: string;
+  /**
+   * WordPress-style permalink base for content tags: `/<tagBase>/<slug>` lists
+   * articles linked to the `terms` row with `taxonomy = 'tag'` and that slug.
+   * Defaults to `tag`.
+   */
+  tagBase: string;
   publicNavigation: NavigationItem[];
 }
 
@@ -109,8 +127,10 @@ export const DEFAULT_SETTINGS: Settings = {
   argonMemoryKib: 20480,
   argonParallelism: 2,
   activeTheme: "default",
+  categoryBase: "category",
+  tagBase: "tag",
   publicNavigation: [
-    { label: "Stories", url: "/archive/stories" },
+    { label: "Stories", url: "/category/stories" },
     { label: "Announcements", url: "/announcements" },
     { label: "Events", url: "/events" },
     { label: "Agenda", url: "/agenda" },
@@ -289,6 +309,8 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
   argonParallelism: (v) => (typeof v === "number" ? validateArgon2id(8192, v) : "Must be a number."),
   activeTheme: (v) =>
     typeof v === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) ? null : "Must be a theme slug.",
+  categoryBase: (v) => (typeof v === "string" ? validateTaxonomyBase(v) : "Must be a slug."),
+  tagBase: (v) => (typeof v === "string" ? validateTaxonomyBase(v) : "Must be a slug."),
   publicNavigation: navigation,
 };
 
@@ -308,6 +330,26 @@ export function validateEnabledLocalesIncludesDefault(
   return enabledLocales.includes(defaultLocale)
     ? null
     : `enabledLocales must include the default locale "${defaultLocale}".`;
+}
+
+/**
+ * Checks that two taxonomy bases do not collide with each other or with the
+ * panel slug: equal bases would make `/category/<slug>` and `/tag/<slug>`
+ * ambiguous, and a base equal to the panel slug would shadow the dashboard.
+ * Per-field validators cannot see other fields, so this runs on the merged
+ * settings in `setting.update` (and in {@link validateSettingsPatch} when a
+ * patch changes both bases at once).
+ * @returns an error message, or `null` when the bases are usable together.
+ */
+export function validateTaxonomyBasePair(
+  categoryBase: string,
+  tagBase: string,
+  panelSlug: string,
+): string | null {
+  if (categoryBase === tagBase) return "Category base and tag base must be different.";
+  if (categoryBase === panelSlug || tagBase === panelSlug)
+    return "Taxonomy bases must differ from the panel slug.";
+  return null;
 }
 
 /** Result of {@link validateSettingsPatch}. */
@@ -341,6 +383,10 @@ export function validateSettingsPatch(input: unknown): SettingsPatchResult {
   if (typeof defaultLocale === "string" && Array.isArray(enabledLocales)) {
     const crossError = validateEnabledLocalesIncludesDefault(defaultLocale, enabledLocales);
     if (crossError) errors.enabledLocales = crossError;
+  }
+  if (typeof patch.categoryBase === "string" && typeof patch.tagBase === "string") {
+    const pairError = validateTaxonomyBasePair(patch.categoryBase, patch.tagBase, "");
+    if (pairError) errors.categoryBase = pairError;
   }
   return { patch: patch as Partial<Settings>, errors };
 }

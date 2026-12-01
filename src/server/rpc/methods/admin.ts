@@ -4,6 +4,7 @@ import {
   type SettingsRisk,
   settingsRisks,
   validateSettingsPatch,
+  validateTaxonomyBasePair,
 } from "../../../shared/settings";
 import { ACCOUNT_STATUSES, createUser } from "../../accounts";
 import { audit, listAudit } from "../../audit";
@@ -183,6 +184,17 @@ export const adminMethods: RpcRegistry = {
       if (Object.keys(errors).length)
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid settings", { errors });
       const before = await ctx.settings.get();
+      // Cross-field check the patch validator cannot see on its own: the two
+      // taxonomy bases must differ from each other and from the panel slug
+      // after the patch is applied, whichever field(s) it changes.
+      const merged = { ...before, ...patch };
+      const pairError = validateTaxonomyBasePair(merged.categoryBase, merged.tagBase, merged.panelSlug);
+      if (pairError)
+        throw new RpcError(RPC_ERRORS.invalidParams, "Invalid settings", {
+          errors: {
+            [patch.categoryBase !== undefined ? "categoryBase" : "tagBase"]: pairError,
+          },
+        });
       const risks = settingsRisks(before, patch);
       const confirmed = new Set(Array.isArray(p.confirm) ? (p.confirm as SettingsRisk[]) : []);
       const missing = risks.filter((r) => !confirmed.has(r));

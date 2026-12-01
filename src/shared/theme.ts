@@ -105,6 +105,14 @@ export interface ThemeContext {
     navigation: { label: string; url: string; active: boolean }[];
     /** Enabled state per module, so templates can hide links to disabled features. */
     modules: Record<string, boolean>;
+    /**
+     * WordPress-style taxonomy permalink bases (`Settings.categoryBase` /
+     * `Settings.tagBase`); templates build category/tag links from these so a
+     * custom base rewrites every link. Set by `baseContext`; absent only in
+     * hand-built test fixtures that never render taxonomy links.
+     */
+    categoryBase?: string;
+    tagBase?: string;
   };
   /** Effective request locale (ISO 639-1); mirrors `site.lang`. */
   locale?: string;

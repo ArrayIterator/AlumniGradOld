@@ -1,5 +1,5 @@
 /**
- * Public dead-ends: seeded pages, the careers archive, sitemap/robots, the
+ * Public dead-ends: seeded pages, the careers listing, sitemap/robots, the
  * agenda `.ics` feed, and the `support.list` unauthenticated error message.
  * Every test exercises real behaviour over HTTP on a local boot (temp DB).
  */
@@ -36,20 +36,20 @@ describe("seeded public pages", () => {
   });
 });
 
-describe("careers archive", () => {
+describe("careers listing", () => {
   test("renders an empty state, lists open jobs, and hides when the module is off", async () => {
-    const empty = await app.get("/archive/careers");
+    const empty = await app.get("/category/careers");
     expect(empty.status).toBe(200);
     const emptyHtml = await empty.text();
     expect(emptyHtml).toContain("Careers");
     // Default locale is `id`: the empty state renders through the theme translator.
     expect(emptyHtml).toContain("Belum ada konten di sini. Silakan kembali lagi.");
-    // The `/en/` page is 200 with the same archive; its `{{__}}` strings still
+    // The `/en/` page is 200 with the same listing; its `{{__}}` strings still
     // render in Indonesian — pre-existing: `loadTheme` only loads the default
     // locale's dictionaries because `theme.json` ships snake_case
     // (`supported_locales`) while `ThemeManifest` reads camelCase. Out of scope
     // here; the English bundle entry exists for when that is fixed.
-    expect((await app.get("/en/archive/careers")).status).toBe(200);
+    expect((await app.get("/en/category/careers")).status).toBe(200);
 
     const created = await app.rpc(
       "job.create",
@@ -57,21 +57,21 @@ describe("careers archive", () => {
       admin,
     );
     expect(created.body.error).toBeUndefined();
-    const html = await (await app.get("/archive/careers")).text();
+    const html = await (await app.get("/category/careers")).text();
     expect(html).toContain("Backend Engineer");
     expect(html).toContain("Acme");
     expect(html).toContain("Full-time");
     expect(html).not.toContain("Belum ada konten di sini. Silakan kembali lagi.");
 
     await app.rpc("module.toggle", { key: "careers", enabled: false }, admin);
-    expect((await app.get("/archive/careers")).status).toBe(404);
+    expect((await app.get("/category/careers")).status).toBe(404);
     await app.rpc("module.toggle", { key: "careers", enabled: true }, admin);
-    expect((await app.get("/archive/careers")).status).toBe(200);
+    expect((await app.get("/category/careers")).status).toBe(200);
   });
 });
 
 describe("sitemap and robots", () => {
-  test("sitemap.xml lists the home URL, locale homes, archives and seeded pages", async () => {
+  test("sitemap.xml lists the home URL, locale homes, taxonomy listings and seeded pages", async () => {
     const res = await app.get("/sitemap.xml");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("application/xml");
@@ -80,8 +80,9 @@ describe("sitemap and robots", () => {
     expect(xml).toContain("<urlset");
     expect(xml).toContain(`${SITE}/`);
     expect(xml).toContain(`${SITE}/en/`);
-    expect(xml).toContain(`${SITE}/archive/stories`);
-    expect(xml).toContain(`${SITE}/archive/careers`);
+    expect(xml).toContain(`${SITE}/category/stories`);
+    expect(xml).toContain(`${SITE}/category/careers`);
+    expect(xml).not.toContain("/archive/");
     expect(xml).toContain(`${SITE}/page/about-the-alumni-association`);
     expect(xml).toContain(`${SITE}/page/code-of-conduct`);
     expect(xml).toContain(`${SITE}/page/privacy-policy`);
