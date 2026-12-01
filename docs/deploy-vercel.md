@@ -1,0 +1,262 @@
+# Deploying AlumniGrad on Vercel
+
+AlumniGrad runs on Vercel through the **Bun runtime** (public beta) using
+Vercel's Bun framework preset: `vercel.json` sets `bunVersion: "1.x"` and
+the root `server.ts` calls `Bun.serve()` once at module load with the same
+`fetch` handler the local `bun src/server/main.ts serve` flow uses. No
+routing, RPC, auth or rendering logic is duplicated for Vercel — the local
+Bun flow stays the primary target and is untouched.
+
+> Status: the Vercel path is wired, typechecked and smoke-tested locally
+> (see [Verification](#verification)). **No production deploy to Vercel
+> has been performed from this repository** — the first deploy must be
+> done by an operator with a Vercel account, and the checklist below is
+> the procedure for it.
+
+## Prerequisites
+
+- A Vercel account and this repository connected to a Vercel project
+  (or the Vercel CLI: `bunx vercel login` then `bunx vercel deploy`).
+- A PostgreSQL database reachable from Vercel: **Vercel Postgres**,
+  Neon or **Supabase (recommended — see [Supabase](#supabase))**.
+  SQLite is **not** supported on Vercel — the
+  function filesystem is ephemeral and a SQLite file would silently lose
+  every write. The entrypoint refuses to boot with SQLite on Vercel
+  (`assertVercelDatabase` in `src/server/vercel.ts`) instead of losing
+  data quietly.
+- `bun.lock` committed (present) — the Bun framework preset requires the
+  text lockfile; the legacy binary `bun.lockb` is not detected.
+- Node 20+ / Bun 1.2+ locally for the verification steps below.
+
+## Environment variables
+
+Set these in the Vercel project (Settings → Environment Variables) before
+the first deploy:
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | `postgres://user:password@host:5432/dbname` (Supabase, Vercel Postgres or Neon; must accept connections from Vercel, TLS as the provider requires) |
+| `APP_SECRET` | yes | Random secret, at least 32 characters. Signs ticket QR HMACs and signed attachment URLs — keep it stable across deploys or previously issued QR codes / signed URLs stop verifying. |
+| `NODE_ENV` | yes | `production` (Vercel sets this for the build; set it for the Function runtime too) |
+| `TRUST_PROXY` | yes | `1` — Vercel terminates TLS and forwards `X-Forwarded-For`; without it, rate limiting and audit IPs see the proxy address. |
+
+No other variable is needed. `LISTEN` is ignored on Vercel (the platform
+owns the endpoint); `THEMES_DIR` defaults to the bundled `themes/`
+directory; `BUILD_ID` defaults to a hash of the package version.
+
+## Deploy steps
+
+1. Set the environment variables above.
+2. Deploy: push to `main` (if the repo is connected) or `bunx vercel deploy`.
+   Vercel runs `bun install --frozen-lockfile`, then the build command
+   `bun run build` (`bun src/client/build.ts`), which produces the
+   panel/portal client in `dist/client`. If that build step ever fails to
+   produce the bundle, the server builds it once at boot instead (see
+   `ensureClientBundle` in `src/server/vercel.ts`) — the deploy still
+   works, with a slower first cold start.
+3. On first boot the function applies migrations `0001`–`0004` and seeds
+   (roles, modules, default settings, core id/en translations) against
+   `DATABASE_URL`, exactly like a local `bun src/server/main.ts serve`.
+4. **Set `site_url` before using the site.** The seeded default is
+   `https://alumni.nit.ac.id` with `host_mode: force_redirect`, so every
+   request to the Vercel host is 308-redirected to that URL until the
+   setting matches the deployment. The panel is behind the same redirect,
+   so set it directly in Postgres once:
+
+   ```sql
+   INSERT INTO settings (setting_key, setting_value, updated_at)
+   VALUES ('site_url', '"https://<your-app>.vercel.app"', NOW())
+   ON CONFLICT (setting_key) DO UPDATE
+     SET setting_value = EXCLUDED.setting_value, updated_at = NOW();
+   ```
+
+   (The value is a JSON string — note the inner double quotes.) After
+   that, sign in at `https://<your-app>.vercel.app/dashboard` and manage
+   settings from the panel as usual. Changing `site_url` later from the
+   panel shows the security-risk confirmation modal, as everywhere else.
+5. Create the first superadmin. There is no `user:create` CLI on Vercel;
+   run it locally against the same database:
+
+   ```sh
+   DATABASE_URL='postgres://…' APP_SECRET='<same-secret>' \
+     bun src/server/main.ts user:create \
+     --email admin@example.org --username admin --name "Admin" --role superadmin
+   ```
+
+   (`ADMIN_PASSWORD` env or an interactive prompt supplies the password.)
+
+## Database import
+
+### Supabase
+
+Supabase works as the Postgres database for this deployment — it **is**
+Postgres, and the app already detects a `postgres://` `DATABASE_URL`
+(`dialectOf` in `src/server/db/index.ts`) and talks to it with `Bun.SQL`.
+It is the recommended option when you do not want to manage a database
+server: create a Supabase project, then set `DATABASE_URL` to its
+connection string (Project Settings → Database → Connection string, URI
+format, e.g. `postgres://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`).
+
+Run migrations against the **direct connection or the session-mode
+pooler** (port `5432`), not the transaction-mode PgBouncer pooler
+(port `6543`):
+
+```sh
+DATABASE_URL='postgres://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
+  bun src/server/main.ts migrate
+```
+
+Transaction-mode pooling breaks the multi-statement, transactional
+behaviour migrations rely on; the session-mode pooler keeps one server
+connection per client session, so `migrate` (and the app's pooled
+queries) behave like a direct connection. The app itself may use either
+pooler URL at runtime, but migrations must use the direct / session-mode
+one.
+
+Scope note, stated honestly: **only Supabase Postgres is used.** The
+app does not use Supabase Auth (logins stay in the app's own
+`users`/`members` tables with Argon2id + sessions), Supabase Storage
+(uploads stay on local disk / are unsupported on Vercel, see
+[Limitations](#limitations)) or Supabase Realtime (forum live updates
+use the app's own SSE hub). Supabase is a managed Postgres host here,
+nothing more.
+
+### Schema — migrations 0001–0004
+
+The schema always comes from the SQL migrations in `migrations/`
+(`0001_baseline.sql` … `0004_passkey_attestation.sql`). They run
+automatically on first boot (see step 3 above), or explicitly before
+deploying:
+
+```sh
+DATABASE_URL='postgres://…' bun src/server/main.ts migrate
+```
+
+Never create tables by hand or import a schema dump that bypasses the
+migrations — later migrations assume the `schema_migrations` ledger is
+accurate, and a hand-built schema will diverge from it.
+
+### Seed data
+
+Seeding is part of the same boot path (`seed()` in
+`src/server/db/seed.ts`): system roles + grants, one row per module, the
+default locale/timezone settings on a fresh install, and the core id/en
+translations. Seeding is idempotent — it only fills empty tables and
+never overwrites admin edits — so re-running it on an existing database
+is safe.
+
+### Importing existing data
+
+There is **no built-in database import tool** in this repository
+(no `db:import` command, no admin import UI).
+
+- **PostgreSQL → PostgreSQL** (the supported path): dump the source
+  database with `pg_dump` and restore it into the Vercel Postgres
+  database with `pg_restore`/`psql`, then run `bun src/server/main.ts
+  migrate` so the `schema_migrations` ledger and any newer migrations
+  are applied on top:
+
+  ```sh
+  pg_dump -Fc -d "$SOURCE_DATABASE_URL" -f alumnigrad.dump
+  pg_restore -d "$DATABASE_URL" alumnigrad.dump
+  DATABASE_URL="$DATABASE_URL" bun src/server/main.ts migrate
+  ```
+
+  Restore into an **empty** database (the dump contains the tables);
+  do not restore over a database the app has already migrated and
+  seeded, or the seed rows and the dump will conflict. Verify
+  afterwards with `SELECT * FROM schema_migrations;` (it must list
+  `0001`–`0004`) and a `system.ping` against the deployment.
+
+- **SQLite → PostgreSQL** (current local database → Vercel): there is
+  **no direct dump/restore** — `pg_dump`/`pg_restore` cannot read a
+  SQLite file, and this repository ships no SQLite-to-Postgres
+  converter. Importing a SQLite database is a **manual step / known
+  gap**: the data must be converted table by table (schema first via
+  the migrations above, then rows exported from SQLite and loaded into
+  Postgres with matching UUIDs, timestamps in UTC and foreign keys
+  intact). Do not invent a converter here; if this migration is needed,
+  it is a separate task with its own verification (row counts per table
+  + a full `bun test` against the imported Postgres database).
+
+- **Media files are not in the database.** `storage/uploads/` (local
+  disk) does not transfer with a database dump. Uploaded files must be
+  copied separately — and on Vercel they cannot live on local disk at
+  all (see [Limitations](#limitations)).
+
+## Verification
+
+After a deploy, check from outside the deployment:
+
+```sh
+curl -s https://<your-app>.vercel.app/healthz
+# {"ok":true,"build":"0.1.0-<hash>"}
+
+curl -s -X POST https://<your-app>.vercel.app/api/rpc \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"system.ping","params":{}}'
+# {"jsonrpc":"2.0","id":1,"result":{"pong":true}}
+```
+
+Then open `/` (public site), `/portal` (member portal) and
+`/dashboard` (panel login) in a browser and confirm the client bundle
+loads (no 404 on `/client/main.js`).
+
+## Limitations — what does not (fully) work on Vercel
+
+- **Ephemeral filesystem.** Anything written under `storage/` is lost
+  when the function instance is recycled: chunked uploads, generated
+  certificate PDFs, GeoIP `.mmdb` downloads and the `storage/geoip`
+  database do not persist. Uploads appear to succeed and then vanish.
+  Durable storage needs an external object store — not implemented in
+  this task; treat media on Vercel as unsupported until that exists.
+- **Single-process in-memory state, times N instances.** The forum SSE
+  hub (`/api/forum/stream`), the in-memory rate limiter and the
+  settings cache live per instance. SSE subscribers only receive events
+  published on their own instance, and rate limits are enforced
+  per-instance, not globally. A multi-instance deployment needs an
+  external broker/store for these; the local single-process server does
+  not.
+- **Long-lived work.** Vercel Functions have a maximum duration
+  (`maxDuration: 60` in `vercel.json`, the Hobby-plan ceiling; raise it
+  on Pro). Long uploads, newsletter fan-out and the hourly
+  expired-session sweep have no background worker on Vercel — the
+  sweep is skipped entirely (sessions still expire lazily on lookup:
+  `findSession` only accepts `expires_at > now`). Newsletter sending
+  is sequential per recipient and can exceed the limit on large lists.
+- **Sharp (article image optimization).** `sharp` is dynamically
+  imported only when an article image is optimized, so a missing native
+  binary cannot crash boot — but whether its native binary loads on the
+  Vercel Bun runtime is **untested**. If it fails, that upload's
+  completion fails (the original file is stored first; only the WebP
+  variants fail). Non-article uploads are unaffected.
+- **GeoIP.** No `.mmdb` ships with the deployment and downloads do not
+  persist (see above). `provider.geoipLookup` returns no result until
+  an operator downloads a database into `storage/geoip` — and it will
+  be gone at the next recycle.
+- **Bun runtime is public beta.** Automatic source maps, bytecode
+  caching and `node:http`/`node:https` request metrics are not
+  supported on it (request metrics for `fetch` are). Vercel manages
+  the Bun patch version from `bunVersion: "1.x"`; local Bun is 1.4.4.
+- **Cold starts.** The first request to an instance waits for
+  migrate + seed (+ a client build if `dist/client` is missing).
+  Keep the database warm or accept the first-request latency.
+- **PostgreSQL only.** MySQL is supported by the codebase locally but
+  was not configured or tested for this Vercel target; the Vercel
+  guard only enforces "not SQLite".
+
+## Local verification (no Vercel account needed)
+
+```sh
+bun run typecheck && bun run lint && bun test
+TZ=Asia/Jakarta bun test --test-name-pattern "formats long and short tokens"
+TZ=UTC bun test --test-name-pattern "formats long and short tokens"
+bun server.ts   # serves the app exactly as Vercel does, on LISTEN (default 3000)
+```
+
+`tests/server/vercel.test.ts` covers the SQLite guard, the `vercel.json`
+shape, and a live subprocess smoke test of `server.ts` (`/healthz` 200,
+`/` 308 to the canonical `site_url`, and the guard refusing SQLite
+under `VERCEL=1`). A real `vercel deploy` was **not** run here (no
+Vercel account / login in this environment) — that remains the operator
+step in [Deploy steps](#deploy-steps).

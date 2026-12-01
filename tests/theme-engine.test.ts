@@ -82,7 +82,9 @@ describe("rendering", () => {
 
 describe("date_format tokens", () => {
   test("formats long and short tokens", () => {
-    const iso = new Date(2026, 11, 15, 18, 5).toISOString();
+    // Timezone-independent: build the instant in UTC, not local server time —
+    // `new Date(2026, 11, 15, 18, 5)` is 18:05 local, which is 11:05 UTC in WIB.
+    const iso = new Date(Date.UTC(2026, 11, 15, 18, 5)).toISOString();
     expect(formatDateTokens(iso, "dddd, D MMMM YYYY · HH:mm", { timeZone: "UTC", locale: "en" })).toBe(
       "Tuesday, 15 December 2026 · 18:05",
     );

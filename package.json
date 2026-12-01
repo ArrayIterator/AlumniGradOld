@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "start": "bun src/server/main.ts serve",
+    "build": "bun src/client/build.ts",
     "dev": "bun --watch src/server/main.ts serve",
     "db:migrate": "bun src/server/main.ts migrate",
     "user:create": "bun src/server/main.ts user:create",

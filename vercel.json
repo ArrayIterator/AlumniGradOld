@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bun run build",
+  "bunVersion": "1.x",
+  "functions": {
+    "server.ts": {
+      "maxDuration": 60
+    }
+  },
+  "regions": ["sin1"]
+}
