@@ -16,7 +16,13 @@ import { type Db, newId, openDatabase, toDbTime } from "../../src/server/db";
 import { migrate } from "../../src/server/db/migrate";
 import { seed } from "../../src/server/db/seed";
 import { dispatch, RPC_ERRORS, type RpcRegistry } from "../../src/server/rpc/core";
-import { EVENT_STRINGS, EVENT_STRINGS_ID, eventMethods } from "../../src/server/rpc/methods/events";
+import {
+  EVENT_STRINGS,
+  EVENT_STRINGS_ID,
+  eventMethods,
+  signTicketCode,
+  tryInsertTicket,
+} from "../../src/server/rpc/methods/events";
 import { registry } from "../../src/server/rpc/registry";
 import { MemoryRateLimiter } from "../../src/server/security/rate-limit";
 import { SettingsStore } from "../../src/server/settings-store";
@@ -327,6 +333,154 @@ describe("event.register dual-scope (users + members)", () => {
     const [rows] = await db.sql`SELECT COUNT(*) AS n FROM tickets
       WHERE event_id = ${fresh} AND status <> 'revoked'`;
     expect(Number((rows as Record<string, unknown>).n)).toBe(2);
+  });
+});
+
+describe("event.register capacity race (portable atomic guard)", () => {
+  /** Creates a fresh active member session. */
+  const newMember = async (email: string): Promise<Auth> => {
+    const id = await createMember(
+      db,
+      { email, displayName: "Member", organization: null, password: PASSWORD, status: "active" },
+      site,
+    );
+    const { token, session } = await createSession(db, "members", id, {
+      ip: "127.0.0.1",
+      userAgent: "test",
+    });
+    return { cookie: `ag_member=${token}`, csrf: session.csrfToken };
+  };
+
+  /** Counts live (non-revoked) tickets for an event. */
+  const liveCount = async (id: string): Promise<number> => {
+    const [row] = await db.sql`SELECT COUNT(*) AS n FROM tickets
+      WHERE event_id = ${id} AND status <> 'revoked'`;
+    return Number((row as Record<string, unknown>).n);
+  };
+
+  test("capacity 1: two concurrent members yield exactly one ticket", async () => {
+    const fresh = await insertEvent("race-cap1-2026", "2026-12-24T01:00:00.000Z", 1);
+    const c = await newMember("race-c@member.test");
+    const [first, second] = await Promise.all([
+      call("event.register", { eventId: fresh }, memberB),
+      call("event.register", { eventId: fresh }, c),
+    ]);
+    expect([first, second].filter((r) => r.error === undefined)).toHaveLength(1);
+    const denied = [first, second].filter((r) => r.error?.code === RPC_ERRORS.conflict);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]?.error?.message).toBe(EVENT_STRINGS_ID[EVENT_STRINGS.eventFull]);
+    expect(await liveCount(fresh)).toBe(1);
+  });
+
+  test("capacity 3: five concurrent attempts fill exactly three seats", async () => {
+    const fresh = await insertEvent("race-cap3-2026", "2026-12-24T01:00:00.000Z", 3);
+    const racers = await Promise.all(
+      ["r1", "r2", "r3", "r4", "r5"].map((n) => newMember(`race-${n}@member.test`)),
+    );
+    const results = await Promise.all(racers.map((auth) => call("event.register", { eventId: fresh }, auth)));
+    expect(results.filter((r) => r.error === undefined)).toHaveLength(3);
+    expect(results.filter((r) => r.error?.code === RPC_ERRORS.conflict)).toHaveLength(2);
+    expect(await liveCount(fresh)).toBe(3);
+  });
+
+  test("same owner twice concurrently: exactly one ticket, the other is a duplicate", async () => {
+    const fresh = await insertEvent("race-dup-2026", "2026-12-24T01:00:00.000Z", 10);
+    const [first, second] = await Promise.all([
+      call("event.register", { eventId: fresh }, memberB),
+      call("event.register", { eventId: fresh }, memberB),
+    ]);
+    expect([first, second].filter((r) => r.error === undefined)).toHaveLength(1);
+    const denied = [first, second].filter((r) => r.error?.code === RPC_ERRORS.conflict);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]?.error?.message).toBe(EVENT_STRINGS_ID[EVENT_STRINGS.alreadyRegistered]);
+    expect(await liveCount(fresh)).toBe(1);
+  });
+
+  test("tier quantity 1: two concurrent tier registrations yield one ticket", async () => {
+    const fresh = await insertEvent("race-tier-2026", "2026-12-24T01:00:00.000Z", 10);
+    const tier = newId();
+    await db.sql`INSERT INTO ticket_tiers (id, event_id, name, price, quantity)
+      VALUES (${tier}, ${fresh}, 'General', 0, 1)`;
+    const c = await newMember("race-tier-c@member.test");
+    const [first, second] = await Promise.all([
+      call("event.register", { eventId: fresh, tierId: tier }, memberB),
+      call("event.register", { eventId: fresh, tierId: tier }, c),
+    ]);
+    expect([first, second].filter((r) => r.error === undefined)).toHaveLength(1);
+    const denied = [first, second].filter((r) => r.error?.code === RPC_ERRORS.conflict);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]?.error?.message).toBe(EVENT_STRINGS_ID[EVENT_STRINGS.tierSoldOut]);
+    expect(await liveCount(fresh)).toBe(1);
+  });
+
+  test("a revoked ticket frees its seat for the next registration", async () => {
+    const fresh = await insertEvent("race-revoke-2026", "2026-12-24T01:00:00.000Z", 1);
+    const reg = await call("event.register", { eventId: fresh }, memberB);
+    expect(reg.error).toBeUndefined();
+    expect((await call("event.register", { eventId: fresh }, memberA)).error?.code).toBe(RPC_ERRORS.conflict);
+    await db.sql`UPDATE tickets SET status = 'revoked' WHERE id = ${reg.result.ticketId}`;
+    const c = await newMember("race-revoke-c@member.test");
+    expect((await call("event.register", { eventId: fresh }, c)).error).toBeUndefined();
+    expect(await liveCount(fresh)).toBe(1);
+  });
+
+  test("tryInsertTicket is atomic at the SQL level", async () => {
+    const fresh = await insertEvent("race-guard-2026", "2026-12-24T01:00:00.000Z", 1);
+    const m1 = await createMember(
+      db,
+      {
+        email: "race-g1@member.test",
+        displayName: "G1",
+        organization: null,
+        password: PASSWORD,
+        status: "active",
+      },
+      site,
+    );
+    const m2 = await createMember(
+      db,
+      {
+        email: "race-g2@member.test",
+        displayName: "G2",
+        organization: null,
+        password: PASSWORD,
+        status: "active",
+      },
+      site,
+    );
+    const attempt = (memberId: string) => {
+      const code = newId().replaceAll("-", "").slice(0, 32);
+      return tryInsertTicket(db, {
+        id: newId(),
+        code,
+        eventId: fresh,
+        tierId: null,
+        userId: null,
+        memberId,
+        hmacSignature: signTicketCode("test-secret", code, fresh),
+        issuedAt: toDbTime(new Date()),
+      });
+    };
+    const results = await Promise.all([attempt(m1), attempt(m2)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.filter((r) => !r)).toHaveLength(1);
+    expect(await liveCount(fresh)).toBe(1);
+    // Sequential: a third owner is refused, and revoking the winner frees the seat.
+    const m3 = await createMember(
+      db,
+      {
+        email: "race-g3@member.test",
+        displayName: "G3",
+        organization: null,
+        password: PASSWORD,
+        status: "active",
+      },
+      site,
+    );
+    expect(await attempt(m3)).toBe(false);
+    await db.sql`UPDATE tickets SET status = 'revoked' WHERE event_id = ${fresh}`;
+    expect(await attempt(m3)).toBe(true);
+    expect(await liveCount(fresh)).toBe(1);
   });
 });
 
