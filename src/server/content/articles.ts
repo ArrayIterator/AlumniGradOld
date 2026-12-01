@@ -1,0 +1,182 @@
+/** Article storage shared by the RPC layer and public rendering. Bodies are sanitized on save. */
+import { type Db, fromDbTime, likeEscape, newId, toDbTime, toNumber } from "../db";
+import { sanitizeHtml } from "./sanitize";
+
+/** Article kinds. */
+export const ARTICLE_TYPES = ["post", "page", "announcement"] as const;
+/** Article kind. */
+export type ArticleType = (typeof ARTICLE_TYPES)[number];
+/** Editorial states. */
+export const ARTICLE_STATUSES = ["draft", "pending_review", "published", "scheduled", "trash"] as const;
+/** Editorial state. */
+export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
+
+/** Article as exposed to the panel and themes. */
+export interface Article {
+  id: string;
+  type: ArticleType;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  body: string;
+  status: ArticleStatus;
+  authorId: string | null;
+  author: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  canonicalUrl: string | null;
+  noindex: boolean;
+  publishedAt: string | null;
+  updatedAt: string | null;
+  url: string;
+}
+
+/** Public URL of an article. */
+export const articleUrl = (type: ArticleType, slug: string): string =>
+  type === "announcement" ? `/announcements/${slug}` : `/${type}/${slug}`;
+
+const SELECT = (db: Db) => db.sql`
+  SELECT a.*, u.display_name AS author_name FROM articles a LEFT JOIN users u ON u.id = a.author_id`;
+
+function toArticle(r: Record<string, unknown>): Article {
+  const type = r.article_type as ArticleType;
+  const slug = String(r.slug);
+  return {
+    id: String(r.id),
+    type,
+    title: String(r.title),
+    slug,
+    excerpt: (r.excerpt as string | null) ?? null,
+    body: String(r.body),
+    status: r.status as ArticleStatus,
+    authorId: (r.author_id as string | null) ?? null,
+    author: (r.author_name as string | null) ?? "",
+    seoTitle: (r.seo_title as string | null) ?? null,
+    seoDescription: (r.seo_description as string | null) ?? null,
+    canonicalUrl: (r.canonical_url as string | null) ?? null,
+    noindex: Number(r.noindex) === 1,
+    publishedAt: fromDbTime(r.published_at),
+    updatedAt: fromDbTime(r.updated_at),
+    url: articleUrl(type, slug),
+  };
+}
+
+/** Condition for articles visible to the public right now (published or due scheduled). */
+const visible = (db: Db) =>
+  db.sql`a.status IN ('published', 'scheduled') AND a.published_at IS NOT NULL AND a.published_at <= ${toDbTime(new Date())}`;
+
+/** Lists publicly visible articles of one type, newest first. */
+export async function listPublic(db: Db, type: ArticleType, limit: number, offset = 0) {
+  const rows = await db.sql`${SELECT(db)} WHERE a.article_type = ${type} AND ${visible(db)}
+    ORDER BY a.published_at DESC, a.id DESC LIMIT ${limit} OFFSET ${offset}`;
+  const [count] =
+    await db.sql`SELECT COUNT(*) AS n FROM articles a WHERE a.article_type = ${type} AND ${visible(db)}`;
+  return { items: (rows as Record<string, unknown>[]).map(toArticle), total: toNumber(count?.n) };
+}
+
+/** Finds a publicly visible article by type and slug. */
+export async function findPublic(db: Db, type: ArticleType, slug: string): Promise<Article | null> {
+  const rows =
+    await db.sql`${SELECT(db)} WHERE a.article_type = ${type} AND a.slug = ${slug} AND ${visible(db)}`;
+  return rows[0] ? toArticle(rows[0]) : null;
+}
+
+/** Case-insensitive title/body search across visible articles. */
+export async function searchPublic(db: Db, term: string, limit = 20): Promise<Article[]> {
+  const pattern = `%${likeEscape(term.toLowerCase())}%`;
+  const rows = await db.sql`${SELECT(db)} WHERE ${visible(db)}
+    AND (LOWER(a.title) LIKE ${pattern} ESCAPE '!' OR LOWER(a.body) LIKE ${pattern} ESCAPE '!')
+    ORDER BY a.published_at DESC LIMIT ${limit}`;
+  return (rows as Record<string, unknown>[]).map(toArticle);
+}
+
+/** Panel listing filters. */
+export interface ArticleFilter {
+  type?: ArticleType | undefined;
+  status?: ArticleStatus | undefined;
+  authorId?: string | undefined;
+  limit: number;
+  offset: number;
+}
+
+/** Lists articles for the panel (all states). */
+export async function listArticles(db: Db, f: ArticleFilter) {
+  const where = db.sql`WHERE 1 = 1
+    ${f.type ? db.sql`AND a.article_type = ${f.type}` : db.sql``}
+    ${f.status ? db.sql`AND a.status = ${f.status}` : db.sql`AND a.status <> 'trash'`}
+    ${f.authorId ? db.sql`AND a.author_id = ${f.authorId}` : db.sql``}`;
+  const rows =
+    await db.sql`${SELECT(db)} ${where} ORDER BY a.updated_at DESC, a.id DESC LIMIT ${f.limit} OFFSET ${f.offset}`;
+  const [count] = await db.sql`SELECT COUNT(*) AS n FROM articles a ${where}`;
+  return { items: (rows as Record<string, unknown>[]).map(toArticle), total: toNumber(count?.n) };
+}
+
+/** Loads one article by id regardless of state. */
+export async function getArticle(db: Db, id: string): Promise<Article | null> {
+  const rows = await db.sql`${SELECT(db)} WHERE a.id = ${id}`;
+  return rows[0] ? toArticle(rows[0]) : null;
+}
+
+/** Editable article fields. */
+export interface ArticleInput {
+  type: ArticleType;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  body: string;
+  status: ArticleStatus;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  canonicalUrl: string | null;
+  noindex: boolean;
+  publishedAt: string | null;
+}
+
+/** True when another article of the same type already uses the slug. */
+export async function slugTaken(
+  db: Db,
+  type: ArticleType,
+  slug: string,
+  exceptId: string | null,
+): Promise<boolean> {
+  const rows = await db.sql`SELECT id FROM articles WHERE article_type = ${type} AND slug = ${slug}
+    ${exceptId ? db.sql`AND id <> ${exceptId}` : db.sql``}`;
+  return rows.length > 0;
+}
+
+/**
+ * Inserts or updates an article. Publishing without a date stamps the current time.
+ * @returns the stored article.
+ */
+export async function saveArticle(
+  db: Db,
+  id: string | null,
+  input: ArticleInput,
+  authorId: string,
+): Promise<Article> {
+  const body = await sanitizeHtml(input.body);
+  const now = new Date();
+  const publishedAt =
+    input.publishedAt !== null
+      ? toDbTime(new Date(input.publishedAt))
+      : input.status === "published"
+        ? toDbTime(now)
+        : null;
+  const noindex = input.noindex ? 1 : 0;
+  const articleId = id ?? newId();
+  if (id) {
+    await db.sql`UPDATE articles SET article_type = ${input.type}, title = ${input.title}, slug = ${input.slug},
+      excerpt = ${input.excerpt}, body = ${body}, status = ${input.status}, seo_title = ${input.seoTitle},
+      seo_description = ${input.seoDescription}, canonical_url = ${input.canonicalUrl}, noindex = ${noindex},
+      published_at = ${publishedAt}, updated_at = ${toDbTime(now)} WHERE id = ${id}`;
+  } else {
+    await db.sql`INSERT INTO articles (id, article_type, title, slug, excerpt, body, status, author_id, seo_title,
+      seo_description, canonical_url, noindex, published_at, created_at, updated_at)
+      VALUES (${articleId}, ${input.type}, ${input.title}, ${input.slug}, ${input.excerpt}, ${body}, ${input.status},
+      ${authorId}, ${input.seoTitle}, ${input.seoDescription}, ${input.canonicalUrl}, ${noindex}, ${publishedAt},
+      ${toDbTime(now)}, ${toDbTime(now)})`;
+  }
+  const saved = await getArticle(db, articleId);
+  if (!saved) throw new Error("Article vanished after save");
+  return saved;
+}

@@ -7,7 +7,7 @@ import {
   resolveSchemePolicy,
   validateArgon2id,
   validatePanelSlug,
-} from "../mockup/src/lib/policy";
+} from "../src/shared/policy";
 
 describe("panel slug", () => {
   test.each(["dashboard", "admin", "nit-panel", "a1b", "x".repeat(32)])("accepts %s", (slug) => {

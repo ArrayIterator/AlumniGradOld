@@ -1,6 +1,6 @@
 # AlumniGrad — Entity Relationship Diagram
 
-Source of truth for table definitions: [`schema.sql`](./schema.sql) (portable across MySQL/MariaDB, PostgreSQL and SQLite).
+Source of truth for table definitions: [`migrations/0001_baseline.sql`](../../migrations/0001_baseline.sql) (portable across MySQL/MariaDB, PostgreSQL and SQLite).
 `users` (internal staff + verified alumni) and `members` (external accounts) are separate identities; every dual-owner table carries `user_id` **xor** `member_id`.
 
 ```mermaid

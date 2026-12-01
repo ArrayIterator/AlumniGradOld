@@ -1,0 +1,181 @@
+/**
+ * HTTP request pipeline: canonical-host enforcement, security headers, JSON-RPC, theme assets,
+ * maintenance mode and server-rendered public pages.
+ */
+import { join, normalize } from "node:path";
+import { findSession, SESSION_COOKIE } from "./auth/sessions";
+import { errorPage, maintenancePage, type PublicRequest, renderPublic } from "./http/public";
+import { type LoadedTheme, loadTheme, THEME_SLUG_PATTERN } from "./http/theme-loader";
+import { type AppServices, dispatch, parseError, type RpcRegistry, readCookie } from "./rpc/core";
+import { clientIp } from "./security/rate-limit";
+
+/** Largest accepted JSON-RPC body. */
+export const MAX_RPC_BYTES = 1024 * 1024;
+/** RPC calls allowed per IP per minute. */
+export const RPC_RATE = { limit: 300, windowMs: 60_000 };
+/** `Retry-After` sent with maintenance responses, in seconds. */
+export const MAINTENANCE_RETRY_AFTER = 600;
+
+/** Minimal view of `Bun.Server` used for the peer address. */
+export interface PeerInfo {
+  requestIP(req: Request): { address: string } | null;
+}
+
+/** Builds the security headers for a response; `nonce` authorizes the theme's inline scripts. */
+export function securityHeaders(nonce: string, https: boolean): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-security-policy": [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https:",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+    ].join("; "),
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(self), payment=()",
+    "cross-origin-opener-policy": "same-origin",
+  };
+  if (https) headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+  return headers;
+}
+
+/**
+ * Creates the `fetch` handler for `Bun.serve`.
+ * @param registry - JSON-RPC methods exposed at `/api/rpc`.
+ */
+export function createApp(services: AppServices, registry: RpcRegistry) {
+  const { db, config, settings, limiter } = services;
+  const themes = new Map<string, Promise<LoadedTheme>>();
+
+  async function theme(slug: string): Promise<LoadedTheme> {
+    let loaded = themes.get(slug);
+    if (!loaded) {
+      loaded = loadTheme(config.themesDir, slug, config.buildId);
+      themes.set(slug, loaded);
+      loaded.catch(() => themes.delete(slug));
+    }
+    try {
+      return await loaded;
+    } catch (error) {
+      if (slug === "default") throw error;
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "theme failed to load, using default",
+          slug,
+          error: String(error),
+        }),
+      );
+      return theme("default");
+    }
+  }
+
+  async function serveAsset(pathname: string): Promise<Response | null> {
+    const [, , , slug, ...rest] = pathname.split("/");
+    if (!slug || !THEME_SLUG_PATTERN.test(slug) || rest.length === 0) return null;
+    const base = join(config.themesDir, slug, "assets");
+    const target = normalize(join(base, ...rest.map(decodeURIComponent)));
+    if (!target.startsWith(`${base}/`)) return null;
+    const file = Bun.file(target);
+    if (!(await file.exists())) return null;
+    return new Response(file, { headers: { "cache-control": "public, max-age=31536000, immutable" } });
+  }
+
+  async function handleRpc(req: Request, ip: string | null, correlationId: string): Promise<Response> {
+    const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+      Response.json(body, { status, headers: { "cache-control": "no-store", ...extra } });
+    if (req.method !== "POST") return json(parseError(), 405, { allow: "POST" });
+    const site = await settings.get();
+    const origin = req.headers.get("origin");
+    if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin)
+      return json({ error: "Cross-origin request rejected" }, 403);
+    if (!req.headers.get("content-type")?.startsWith("application/json"))
+      return json({ error: "Content-Type must be application/json" }, 415);
+    const rate = limiter.hit(`rpc:${ip ?? "unknown"}`, RPC_RATE.limit, RPC_RATE.windowMs);
+    if (!rate.allowed)
+      return json({ error: "Too many requests" }, 429, { "retry-after": String(rate.retryAfter) });
+    const text = await req.text();
+    if (text.length > MAX_RPC_BYTES) return json({ error: "Payload too large" }, 413);
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return json(parseError());
+    }
+    const cookies: string[] = [];
+    const result = await dispatch(registry, payload, { ...services, req, ip, correlationId, site, cookies });
+    const headers = new Headers({ "cache-control": "no-store", "x-correlation-id": correlationId });
+    for (const cookie of cookies) headers.append("set-cookie", cookie);
+    if (result === null) return new Response(null, { status: 204, headers });
+    headers.set("content-type", "application/json");
+    return new Response(JSON.stringify(result), { status: 200, headers });
+  }
+
+  return async function fetch(req: Request, server?: PeerInfo): Promise<Response> {
+    const correlationId = Bun.randomUUIDv7().replaceAll("-", "").slice(-20);
+    const url = new URL(req.url);
+    const ip = clientIp(req, server?.requestIP(req)?.address ?? null, config.trustProxy);
+    if (url.pathname === "/healthz") return Response.json({ ok: true, build: config.buildId });
+
+    const site = await settings.get();
+    const canonical = new URL(site.siteUrl);
+    if (site.hostMode === "force_redirect" && url.host !== canonical.host)
+      return new Response(null, {
+        status: 308,
+        headers: { location: `${canonical.origin}${url.pathname}${url.search}` },
+      });
+
+    const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
+    const headers = securityHeaders(nonce, canonical.protocol === "https:");
+    const withHeaders = (res: Response) => {
+      for (const [k, v] of Object.entries(headers)) if (!res.headers.has(k)) res.headers.set(k, v);
+      res.headers.set("x-correlation-id", correlationId);
+      return res;
+    };
+
+    let pub: PublicRequest | null = null;
+    try {
+      if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId));
+      if (url.pathname.startsWith("/assets/themes/"))
+        return withHeaders((await serveAsset(url.pathname)) ?? new Response("Not found", { status: 404 }));
+      if (req.method !== "GET" && req.method !== "HEAD")
+        return withHeaders(
+          new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } }),
+        );
+
+      pub = { db, site, modules: await settings.modules(), theme: await theme(site.activeTheme), url, nonce };
+      const html = (page: { status: number; html: string }, extra: Record<string, string> = {}) =>
+        withHeaders(
+          new Response(page.html, {
+            status: page.status,
+            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...extra },
+          }),
+        );
+      if (site.maintenanceMode && !(await findSession(db, "users", readCookie(req, SESSION_COOKIE.users))))
+        return html(maintenancePage(pub, MAINTENANCE_RETRY_AFTER), {
+          "retry-after": String(MAINTENANCE_RETRY_AFTER),
+        });
+      return html(await renderPublic(pub));
+    } catch (error) {
+      console.error(
+        JSON.stringify({ level: "error", correlationId, path: url.pathname, error: String(error) }),
+      );
+      if (pub) {
+        try {
+          const page = errorPage(pub, correlationId);
+          return withHeaders(
+            new Response(page.html, { status: 500, headers: { "content-type": "text/html; charset=utf-8" } }),
+          );
+        } catch {}
+      }
+      return withHeaders(new Response(`Internal error (${correlationId})`, { status: 500 }));
+    }
+  };
+}

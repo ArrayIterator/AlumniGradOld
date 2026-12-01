@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
+  DEFAULT_MODULES,
+  DEFAULT_SETTINGS,
+  type ModuleKey,
+  type Settings,
+} from "../../../src/shared/settings";
+import {
   type Article,
   articles as articleFixtures,
   type McpDeclaration,
@@ -13,37 +19,8 @@ import {
 import type { ColorScheme, ThemePolicy } from "./policy";
 import { resolveSchemePolicy } from "./policy";
 
+export type { ModuleKey, Settings } from "../../../src/shared/settings";
 export type { ColorScheme, ThemePolicy } from "./policy";
-export type ModuleKey =
-  | "ai-mcp"
-  | "forum"
-  | "agenda"
-  | "events"
-  | "certificates"
-  | "support"
-  | "commerce"
-  | "careers"
-  | "campaigns";
-
-/** Superadmin-governed settings mirrored from the `settings` table. */
-export interface Settings {
-  siteUrl: string;
-  hostMode: "force_redirect" | "allow_any";
-  panelSlug: string;
-  themePolicy: ThemePolicy;
-  defaultTheme: ColorScheme;
-  allowUserRegistration: boolean;
-  allowMemberRegistration: boolean;
-  defaultRegistrationStatus: "pending" | "active";
-  allowPasswordReset: boolean;
-  passkeyRecovery: boolean;
-  maintenanceMode: boolean;
-  chunkSizeKb: number;
-  maxFileSizeMb: number;
-  argonMemoryKib: number;
-  argonParallelism: number;
-  activeTheme: string;
-}
 
 /** Envelope broadcast between tabs; `cmd` doubles as the RPC topic. */
 export interface SyncEnvelope {
@@ -84,36 +61,7 @@ interface MockupState {
   reset: () => void;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  siteUrl: "https://alumni.nit.ac.id",
-  hostMode: "force_redirect",
-  panelSlug: "dashboard",
-  themePolicy: "all_enabled",
-  defaultTheme: "system",
-  allowUserRegistration: false,
-  allowMemberRegistration: true,
-  defaultRegistrationStatus: "pending",
-  allowPasswordReset: true,
-  passkeyRecovery: true,
-  maintenanceMode: false,
-  chunkSizeKb: 2048,
-  maxFileSizeMb: 64,
-  argonMemoryKib: 20480,
-  argonParallelism: 2,
-  activeTheme: "default",
-};
-
-const DEFAULT_MODULES: Record<ModuleKey, boolean> = {
-  "ai-mcp": true,
-  forum: true,
-  agenda: true,
-  events: true,
-  certificates: true,
-  support: true,
-  commerce: true,
-  careers: true,
-  campaigns: true,
-};
+export { DEFAULT_SETTINGS };
 
 const channel =
   typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`alumnigrad:${BUILD_ID}`) : null;

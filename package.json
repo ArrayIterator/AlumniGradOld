@@ -6,6 +6,10 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "start": "bun src/server/main.ts serve",
+    "dev": "bun --watch src/server/main.ts serve",
+    "db:migrate": "bun src/server/main.ts migrate",
+    "user:create": "bun src/server/main.ts user:create",
     "mockup:build": "bun run mockup/build.ts",
     "mockup:dev": "bun run mockup/build.ts && bun --hot mockup/serve.ts",
     "mockup:serve": "bun mockup/serve.ts",

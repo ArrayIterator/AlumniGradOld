@@ -1,7 +1,7 @@
 # AlumniGrad
 Alumni Grad - System To Connect Alumni & Educational Institution
 
-> **Status: Phase 0 — clickable UI mockup and data design, awaiting approval.** No production backend, database driver or auth cryptography exists yet.
+> **Status: Phase 1 — server foundation.** The Phase 0 mockup and data design are approved; the Bun server now serves the public theme and the JSON-RPC API. The production panel and portal clients are next.
 
 ## Phase 0 deliverables
 
@@ -11,8 +11,37 @@ Alumni Grad - System To Connect Alumni & Educational Institution
 | Public Handlebars theme with fallback hierarchy | `themes/default/` |
 | Figma-ready screen & component spec | `docs/figma-spec.md` |
 | Mermaid ERD | `docs/database/erd.md` |
-| Portable SQL DDL (MySQL/MariaDB, PostgreSQL, SQLite) | `docs/database/schema.sql` |
+| Portable SQL DDL (MySQL/MariaDB, PostgreSQL, SQLite) | `migrations/0001_baseline.sql` |
 | Tests (policies, theme hierarchy, invoices, schema on SQLite) | `tests/` |
+
+## Server (Phase 1)
+
+| Area | Location |
+| --- | --- |
+| Entry point and CLI (`serve`, `migrate`, `user:create`) | `src/server/main.ts` |
+| Request pipeline: canonical host, security headers, maintenance, assets | `src/server/app.ts` |
+| Database over `Bun.SQL` (SQLite, PostgreSQL, MySQL/MariaDB) and migrations | `src/server/db/`, `migrations/` |
+| Argon2id passwords, scoped `users`/`members` sessions, RBAC | `src/server/auth/` |
+| JSON-RPC 2.0 at `POST /api/rpc` | `src/server/rpc/` |
+| Server-rendered public pages through the theme hierarchy | `src/server/http/` |
+| Rules shared by the server and the mockup | `src/shared/` |
+
+Configuration comes from the environment; everything else is a superadmin setting stored in the database.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite://storage/alumnigrad.db` | `sqlite://…`, `postgres://…` or `mysql://…` |
+| `LISTEN` | `3000` | `port`, `host:port` or `unix:/dev/shm/alumnigrad.sock` |
+| `APP_SECRET` | dev-only value | HMAC secret, required (≥ 32 chars) in production |
+| `TRUST_PROXY` | off | Honor `CF-Connecting-IP` / `X-Forwarded-For` |
+| `THEMES_DIR` | `themes/` | Theme root |
+
+```sh
+ADMIN_PASSWORD='…' bun run user:create --email admin@example.ac.id --username admin --name "Admin"
+bun start             # migrates, seeds roles/modules, then listens
+```
+
+Requests whose host differs from the `site_url` setting are redirected there (308) unless host mode is `allow_any`, so set `site_url` (or open `/` via that host) before testing locally.
 
 ## Development
 
@@ -23,5 +52,5 @@ bun install
 bun run mockup:dev     # build + serve on http://localhost:4173
 bun run typecheck
 bun run lint
-bun test
+bun test              # PostgreSQL/MySQL suites run when TEST_POSTGRES_URL / TEST_MYSQL_URL are set
 ```
