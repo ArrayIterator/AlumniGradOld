@@ -6,8 +6,9 @@ description: Core architecture, security invariants, database boundaries, themin
 # AlumniGrad — Architectural & Engineering Skill
 
 **Repository:** `https://github.com/ArrayIterator/AlumniGrad`  
-**Project:** AlumniGrad ("Alumni Grad - System To Connect Alumni & Educational Institution")
+**Project:** AlumniGrad ("Alumni Grad - System To Connect Alumni & Educational Institution")  
 **Slogan:** "Connecting Alumni"
+
 ---
 
 ## 1. Execution Workflow & Pre-Implementation Gate
@@ -50,7 +51,7 @@ description: Core architecture, security invariants, database boundaries, themin
   - **Locale Routing Governance:** Superadmin configures `default_locale`, `enabled_locales`, and `locale_routing_mode` (`prefix_optional` e.g. `/en/articles/...` vs `cookie_header`).
 - **Public Frontend Theme Engine (Handlebars `.hbs` + optional HTMX):**
   - Themes live in `themes/<theme_slug>/` (with `theme.json` declaring `text_domain`, `default_locale`, and supported features) with compiled template caching in prod and hot-reload in dev.
-  - Dynamic content injection via `{{{landing}}}` (landing page JSON schema), `{{{content_translations}}}` (multi-language article/page/announcement content), and `{{{agenda}}}` / `{{{events}}}` / `{{{certificates}}}` / `{{{support}}}` / `{{{commerce}}}` / `{{{careers}}}` / `{{{campaigns}}}` for toggleable modules. 
+  - Dynamic content injection via `{{{landing}}}` (landing page JSON schema), `{{{content_translations}}}` (multi-language article/page/announcement content), and `{{{agenda}}}` / `{{{events}}}` / `{{{certificates}}}` / `{{{support}}}` / `{{{commerce}}}` / `{{{careers}}}` / `{{{campaigns}}}` for toggleable modules.
   - Enforce strict WordPress/Ghost-style **Template Hierarchy & Fallback Resolution**:
     - `singular.hbs` *(Required)*: Base fallback for single post, page, or announcement.
     - `post.hbs` *(Optional)*: Single article/post -> falls back to `singular.hbs`.
@@ -146,12 +147,27 @@ description: Core architecture, security invariants, database boundaries, themin
   15. `careers`: Alumni job board, business directory, and mentorship matching.
   16. `campaigns`: Scholarship & endowment fundraising drives with donor receipts.
 
+---
 
 ## 8. Coding Standard & Style Guide
 - **TypeScript & Bun:** Use `bun` for all TypeScript execution, bundling, and testing. Enforce `strict: true`, `noUncheckedIndexedAccess: true`, and `exactOptionalPropertyTypes: true` in `tsconfig.json`. Avoid `any` types and ensure all public interfaces are fully typed.
-- **Linting & Formatting:** Use `biome.json` for consistent code formatting. Enforce linting rules to maintain code quality and readability.
+- **Zero-Emoji Policy (Strictly Prohibited):** **NEVER** use Unicode emojis anywhere in the repository—including source code, string literals, UI labels, status badges, error messages, logs, TSDoc/comments, commit messages, seed data, or Markdown documentation. Always use `react-icons` (`react-icons/lu`) or crisp vector SVGs for visual indicators in UI components.
+- **Allman Brace Style & Mandatory Block Braces:**
+  - Opening braces `{` for all control structures (`if`, `else`, `for`, `while`, `switch`, `try`, `catch`, `finally`), functions, methods, classes, interfaces, and types **MUST** be placed on their own **new line** (Allman style).
+  - Always wrap conditional and loop bodies in braces `{ ... }`, even for single-line statements—never write braceless single-line `if (...) return;`.
+  - Example:
+    ```ts
+    if (isAuthorized)
+    {
+        return grantAccess(user);
+    }
+    else
+    {
+        throw new ForbiddenError("Access denied");
+    }
+    ```
+- **Linting & Formatting (`biome.json`):** Configure `biome.json` (`formatter.bracketSameLine: false`, consistent 4-space indentation, double quotes, semicolons required) and enforce Allman-style brace checks in the lint/test pipeline so K&R formatting is never reintroduced.
 - **File Structure & Naming Conventions:** Follow a clear and consistent file structure. Use descriptive names for files and directories, and adhere to established naming conventions for variables, functions, classes, and modules.
 - **Documentation:** Maintain comprehensive TSDoc/JSDoc comments for all exported modules, classes, types/interfaces, RPC handlers, middleware, database adapter methods, template resolvers, i18n translators, timezone formatters, and utilities. Include purpose, parameters, return values, and any exceptions thrown.
 - **Testing:** Implement a robust testing strategy using `bun test`. Ensure that all core modules and security rules have automated unit and integration tests. Cover various scenarios, including Argon2id policy, session isolation, custom panel slug regex, chunked upload integrity, signed URLs, template fallback resolution, gettext-style helpers, ISO 8601 UTC serialization, categorized RPC, MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
 - **Code Reviews & Collaboration:** Encourage code reviews and collaboration among team members. Use pull requests for code changes, and ensure that all changes are reviewed and approved before merging into the main branch.
-- **Brackets & Indentation:** Use consistent indentation (spaces or tabs) and bracket placement throughout the codebase. Follow established conventions for control structures, function definitions, and object literals. Always use bracket in every conditional statement, even for single-line blocks, to avoid ambiguity and improve readability.
