@@ -36,7 +36,9 @@ export async function findMediaByPath(db: Db, storagePath: string): Promise<Medi
     SELECT id, storage_path, original_name, mime_type, is_public, sha256, variants
     FROM media WHERE storage_path = ${storagePath}`;
   const r = rows[0];
-  if (!r) return null;
+  if (!r) {
+    return null;
+  }
   return {
     id: String(r.id),
     storagePath: String(r.storage_path),
@@ -65,7 +67,9 @@ export function sanitizeFilename(name: string): string {
  */
 export function resolveAttachmentFile(uploadsRoot: string, storagePath: string): string | null {
   const target = normalize(join(uploadsRoot, storagePath));
-  if (target !== uploadsRoot && !target.startsWith(`${uploadsRoot}/`)) return null;
+  if (target !== uploadsRoot && !target.startsWith(`${uploadsRoot}/`)) {
+    return null;
+  }
   return target;
 }
 
@@ -84,22 +88,30 @@ export async function serveAttachment(
   query: URLSearchParams,
 ): Promise<Response> {
   const media = await findMediaByPath(db, storagePath);
-  if (!media) return new Response("Not found", { status: 404 });
-  if (!media.isPublic && !verifyAttachmentKey(appSecret, media.id, query.get("key")))
+  if (!media) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!media.isPublic && !verifyAttachmentKey(appSecret, media.id, query.get("key"))) {
     return new Response("Forbidden: a valid signed key is required for private media.", { status: 403 });
+  }
   let filePath = resolveAttachmentFile(uploadsRoot, storagePath);
   let mime = media.mimeType;
   const variant = query.get("variant");
   if (variant !== null) {
-    if (!ATTACHMENT_VARIANTS.includes(variant as AttachmentVariant))
+    if (!ATTACHMENT_VARIANTS.includes(variant as AttachmentVariant)) {
       return new Response("Unknown variant", { status: 400 });
+    }
     const variants = media.variants ? (JSON.parse(media.variants) as Record<string, string>) : {};
     const variantPath = variants[variant];
-    if (!variantPath) return new Response("Variant not available", { status: 404 });
+    if (!variantPath) {
+      return new Response("Variant not available", { status: 404 });
+    }
     filePath = resolveAttachmentFile(uploadsRoot, variantPath);
     mime = "image/webp";
   }
-  if (!filePath) return new Response("Not found", { status: 404 });
+  if (!filePath) {
+    return new Response("Not found", { status: 404 });
+  }
   let bytes: Uint8Array;
   try {
     bytes = await readFile(filePath);
@@ -110,8 +122,9 @@ export async function serveAttachment(
     "content-type": mime,
     "cache-control": media.isPublic ? "public, max-age=31536000, immutable" : "private, no-store",
   };
-  if (query.get("download") === "1")
+  if (query.get("download") === "1") {
     headers["content-disposition"] = `attachment; filename="${sanitizeFilename(media.originalName)}"`;
+  }
   return new Response(Buffer.from(bytes), { headers });
 }
 

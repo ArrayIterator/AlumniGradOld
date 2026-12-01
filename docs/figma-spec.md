@@ -65,6 +65,7 @@ The clickable mockup in `mockup/` is the reference implementation of this spec. 
 | Announcement detail | `/announcements/:slug` | `announcement → page → singular` |
 | Archive | `/archive/:term` | `archive` |
 | Search / empty search | `/search?q=` | `search` / `404-search → 404` |
+| Landing Page For Page Building | `/:slug` | `landing - following the page builder` |
 | 404 · Maintenance (503) · Error (500) | any unknown · `/maintenance` · `/error` | `404` · `maintenance` · `error` |
 | Agenda | `/agenda` | `agenda → archive` |
 | Events · Event detail | `/events` · `/events/:slug` | `events → archive` · `event → singular` |

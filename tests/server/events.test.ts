@@ -33,7 +33,7 @@ type RpcBody = { result?: Loose; error?: { code: number; message: string; data?:
 type Auth = { cookie: string; csrf: string };
 
 const PASSWORD = "correct horse battery";
-const SITE_URL = "https://alumni.owlgraduation.example";
+const SITE_URL = "https://alumni.alumnigrad.example";
 
 let db: Db;
 let settings: SettingsStore;
@@ -90,7 +90,7 @@ beforeAll(async () => {
     const id = await createUser(
       db,
       {
-        email: `${username}@owlgraduation.example`,
+        email: `${username}@alumnigrad.example`,
         username,
         displayName: username,
         password: PASSWORD,
@@ -213,7 +213,7 @@ describe("event.register dual-scope (users + members)", () => {
     const id = await createUser(
       db,
       {
-        email: `${username}@owlgraduation.example`,
+        email: `${username}@alumnigrad.example`,
         username,
         displayName: username,
         password: PASSWORD,

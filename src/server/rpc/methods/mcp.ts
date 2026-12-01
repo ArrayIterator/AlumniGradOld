@@ -46,12 +46,17 @@ export const mcpMethods: RpcRegistry = {
     grant: "mcp:manage",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const id = str(p, "id", 36);
       const approval = await getApproval(ctx.db, id);
-      if (!approval) throw new RpcError(RPC_ERRORS.notFound, "Approval not found");
-      if (!(await decideApproval(ctx.db, id, "approved", ownerId)))
+      if (!approval) {
+        throw new RpcError(RPC_ERRORS.notFound, "Approval not found");
+      }
+      if (!(await decideApproval(ctx.db, id, "approved", ownerId))) {
         throw new RpcError(RPC_ERRORS.conflict, "Approval is no longer pending");
+      }
       return { ok: true };
     },
   }),
@@ -61,12 +66,17 @@ export const mcpMethods: RpcRegistry = {
     grant: "mcp:manage",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const id = str(p, "id", 36);
       const approval = await getApproval(ctx.db, id);
-      if (!approval) throw new RpcError(RPC_ERRORS.notFound, "Approval not found");
-      if (!(await decideApproval(ctx.db, id, "denied", ownerId)))
+      if (!approval) {
+        throw new RpcError(RPC_ERRORS.notFound, "Approval not found");
+      }
+      if (!(await decideApproval(ctx.db, id, "denied", ownerId))) {
         throw new RpcError(RPC_ERRORS.conflict, "Approval is no longer pending");
+      }
       return { ok: true };
     },
   }),

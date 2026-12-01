@@ -67,10 +67,12 @@ export const adminMethods: RpcRegistry = {
     grant: "user:create",
     async handler(p, ctx) {
       const roles = Array.isArray(p.roles) ? p.roles.map((r) => String(r).trim().toLowerCase()) : ["user"];
-      if (roles.some((r) => !/^[a-z0-9-]{1,64}$/.test(r)))
+      if (roles.some((r) => !/^[a-z0-9-]{1,64}$/.test(r))) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: roles", { field: "roles" });
-      if (roles.includes("superadmin") && !ctx.grants.has("*"))
+      }
+      if (roles.includes("superadmin") && !ctx.grants.has("*")) {
         throw new RpcError(RPC_ERRORS.forbidden, "Only a superadmin can grant superadmin");
+      }
       const input = {
         email: email(p),
         username: str(p, "username", 64, 3).toLowerCase(),
@@ -99,15 +101,21 @@ export const adminMethods: RpcRegistry = {
     async handler(p, ctx) {
       const id = str(p, "id", 36);
       const status = oneOf(p, "status", ACCOUNT_STATUSES);
-      if (id === ctx.session?.ownerId && status !== "active")
+      if (id === ctx.session?.ownerId && status !== "active") {
         throw new RpcError(RPC_ERRORS.conflict, "You cannot deactivate your own account");
+      }
       const [before] = await ctx.db.sql`SELECT status FROM users WHERE id = ${id}`;
-      if (!before) throw new RpcError(RPC_ERRORS.notFound, "User not found");
-      if ((await loadRoles(ctx.db, id)).includes("superadmin") && !ctx.grants.has("*"))
+      if (!before) {
+        throw new RpcError(RPC_ERRORS.notFound, "User not found");
+      }
+      if ((await loadRoles(ctx.db, id)).includes("superadmin") && !ctx.grants.has("*")) {
         throw new RpcError(RPC_ERRORS.forbidden, "Only a superadmin can change a superadmin");
+      }
       await ctx.db
         .sql`UPDATE users SET status = ${status}, updated_at = ${toDbTime(new Date())} WHERE id = ${id}`;
-      if (status !== "active") await revokeAllSessions(ctx.db, "users", id);
+      if (status !== "active") {
+        await revokeAllSessions(ctx.db, "users", id);
+      }
       await audit(ctx.db, {
         actorUserId: ctx.session?.ownerId ?? null,
         action: "user.setStatus",
@@ -152,10 +160,14 @@ export const adminMethods: RpcRegistry = {
       const id = str(p, "id", 36);
       const status = oneOf(p, "status", ACCOUNT_STATUSES);
       const [before] = await ctx.db.sql`SELECT status FROM members WHERE id = ${id}`;
-      if (!before) throw new RpcError(RPC_ERRORS.notFound, "Member not found");
+      if (!before) {
+        throw new RpcError(RPC_ERRORS.notFound, "Member not found");
+      }
       await ctx.db
         .sql`UPDATE members SET status = ${status}, updated_at = ${toDbTime(new Date())} WHERE id = ${id}`;
-      if (status !== "active") await revokeAllSessions(ctx.db, "members", id);
+      if (status !== "active") {
+        await revokeAllSessions(ctx.db, "members", id);
+      }
       await audit(ctx.db, {
         actorUserId: ctx.session?.ownerId ?? null,
         action: "member.setStatus",
@@ -181,27 +193,30 @@ export const adminMethods: RpcRegistry = {
     grant: "settings:update",
     async handler(p, ctx) {
       const { patch, errors } = validateSettingsPatch(p.patch);
-      if (Object.keys(errors).length)
+      if (Object.keys(errors).length) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid settings", { errors });
+      }
       const before = await ctx.settings.get();
       // Cross-field check the patch validator cannot see on its own: the two
       // taxonomy bases must differ from each other and from the panel slug
       // after the patch is applied, whichever field(s) it changes.
       const merged = { ...before, ...patch };
       const pairError = validateTaxonomyBasePair(merged.categoryBase, merged.tagBase, merged.panelSlug);
-      if (pairError)
+      if (pairError) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid settings", {
           errors: {
             [patch.categoryBase !== undefined ? "categoryBase" : "tagBase"]: pairError,
           },
         });
+      }
       const risks = settingsRisks(before, patch);
       const confirmed = new Set(Array.isArray(p.confirm) ? (p.confirm as SettingsRisk[]) : []);
       const missing = risks.filter((r) => !confirmed.has(r));
-      if (missing.length)
+      if (missing.length) {
         throw new RpcError(RPC_ERRORS.confirmationRequired, "High-risk change needs confirmation", {
           risks: missing,
         });
+      }
       const after = await ctx.settings.update(patch, ctx.session?.ownerId ?? null);
       const changed = Object.keys(patch) as (keyof typeof patch)[];
       await audit(ctx.db, {

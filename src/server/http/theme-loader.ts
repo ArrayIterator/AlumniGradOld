@@ -36,11 +36,19 @@ export const THEME_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export async function loadLocaleBundle(dir: string, locale: string): Promise<TranslationBundle> {
   try {
     const file = Bun.file(join(dir, `${locale}.json`));
-    if (!(await file.exists())) return {};
+    if (!(await file.exists())) {
+      return {};
+    }
     const parsed: unknown = await file.json();
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
     const bundle: TranslationBundle = {};
-    for (const [key, value] of Object.entries(parsed)) if (typeof value === "string") bundle[key] = value;
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string") {
+        bundle[key] = value;
+      }
+    }
     return bundle;
   } catch {
     return {};
@@ -96,11 +104,17 @@ export function normalizeThemeManifest(raw: Record<string, unknown>): ThemeManif
   const manifest = raw as unknown as ThemeManifest;
   const normalized: ThemeManifest = { ...manifest };
   const textDomain = pickString("textDomain", "text_domain");
-  if (textDomain !== undefined) normalized.textDomain = textDomain;
+  if (textDomain !== undefined) {
+    normalized.textDomain = textDomain;
+  }
   const defaultLocale = pickString("defaultLocale", "default_locale");
-  if (defaultLocale !== undefined) normalized.defaultLocale = defaultLocale;
+  if (defaultLocale !== undefined) {
+    normalized.defaultLocale = defaultLocale;
+  }
   const supportedLocales = pickStrings("supportedLocales", "supported_locales");
-  if (supportedLocales !== undefined) normalized.supportedLocales = supportedLocales;
+  if (supportedLocales !== undefined) {
+    normalized.supportedLocales = supportedLocales;
+  }
   return normalized;
 }
 
@@ -116,7 +130,9 @@ export async function loadTheme(
   version: string,
   localesDir: string = join(themesDir, "..", "locales"),
 ): Promise<LoadedTheme> {
-  if (!THEME_SLUG_PATTERN.test(slug)) throw new Error(`Invalid theme slug: ${slug}`);
+  if (!THEME_SLUG_PATTERN.test(slug)) {
+    throw new Error(`Invalid theme slug: ${slug}`);
+  }
   const dir = join(themesDir, slug);
   const manifest = normalizeThemeManifest(
     (await Bun.file(join(dir, "theme.json")).json()) as Record<string, unknown>,
@@ -124,18 +140,24 @@ export async function loadTheme(
   const templates: Partial<Record<TemplateName, string>> = {};
   for (const name of Object.keys(TEMPLATE_HIERARCHY) as TemplateName[]) {
     const file = Bun.file(join(dir, `${name}.hbs`));
-    if (await file.exists()) templates[name] = await file.text();
+    if (await file.exists()) {
+      templates[name] = await file.text();
+    }
   }
   const partials: Record<string, string> = {};
-  for (const file of await readdir(join(dir, "partials")).catch(() => [] as string[]))
-    if (file.endsWith(".hbs"))
+  for (const file of await readdir(join(dir, "partials")).catch(() => [] as string[])) {
+    if (file.endsWith(".hbs")) {
       partials[file.slice(0, -4)] = await Bun.file(join(dir, "partials", file)).text();
+    }
+  }
   const problems = validateTheme(
     manifest,
     new Set(Object.keys(templates) as TemplateName[]),
     new Set(Object.keys(partials)),
   );
-  if (problems.length) throw new Error(`Theme "${slug}" is invalid: ${problems.join("; ")}`);
+  if (problems.length) {
+    throw new Error(`Theme "${slug}" is invalid: ${problems.join("; ")}`);
+  }
   const defaultLocale = manifest.defaultLocale ?? "id";
   const supportedLocales = manifest.supportedLocales?.length
     ? [defaultLocale, ...manifest.supportedLocales.filter((locale) => locale !== defaultLocale)]

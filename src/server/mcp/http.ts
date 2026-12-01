@@ -45,7 +45,9 @@ export function createMcpHandler(deps: McpHandlerDeps) {
   const executor: McpExecutorDeps = { db: deps.db, limiter: deps.limiter, dispatchRpc: deps.dispatchRpc };
   return async (req: Request): Promise<Response | null> => {
     const url = new URL(req.url);
-    if (url.pathname !== "/api/mcp") return null;
+    if (url.pathname !== "/api/mcp") {
+      return null;
+    }
     if (req.method === "GET" && (req.headers.get("accept") ?? "").includes("text/event-stream")) {
       const stream = new ReadableStream({
         start(controller) {
@@ -69,7 +71,9 @@ export function createMcpHandler(deps: McpHandlerDeps) {
         },
       });
     }
-    if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+    if (req.method !== "POST") {
+      return json({ error: "Method not allowed" }, 405);
+    }
     let call: JsonRpcCall;
     try {
       call = (await req.json()) as JsonRpcCall;
@@ -89,7 +93,9 @@ export function createMcpHandler(deps: McpHandlerDeps) {
         serverInfo: MCP_SERVER_INFO,
       });
     }
-    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (method === "notifications/initialized") {
+      return new Response(null, { status: 202 });
+    }
     if (method === "tools/list") {
       const tools = (await listDeclarations(deps.db)).filter((d) => d.kind === "tool");
       return reply({
@@ -103,14 +109,17 @@ export function createMcpHandler(deps: McpHandlerDeps) {
     if (method === "tools/call") {
       const name = typeof params.name === "string" ? params.name : "";
       const args = (params.arguments ?? {}) as Record<string, unknown>;
-      if (!name) return fail(-32602, "tools/call requires a tool name.");
+      if (!name) {
+        return fail(-32602, "tools/call requires a tool name.");
+      }
       const outcome = await executeTool(executor, bearer(req), name, args);
-      if (!outcome.ok)
+      if (!outcome.ok) {
         return reply({
           content: [{ type: "text", text: outcome.error }],
           isError: true,
           ...(outcome.approvalId ? { approvalId: outcome.approvalId } : {}),
         });
+      }
       return reply({ content: [{ type: "text", text: JSON.stringify(outcome.result) }] });
     }
     if (method === "resources/list") {

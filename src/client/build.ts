@@ -44,7 +44,9 @@ export async function buildClient(): Promise<ClientBuildResult> {
     },
   });
   if (!result.success) {
-    for (const log of result.logs) console.error(log);
+    for (const log of result.logs) {
+      console.error(log);
+    }
     throw new Error("client build failed");
   }
   return { buildId, outputs: result.outputs.length };

@@ -165,13 +165,17 @@ export async function createProduct(
   t?: Translator,
 ): Promise<Product> {
   const taken = await db.sql`SELECT id FROM products WHERE sku = ${input.sku}`;
-  if (taken.length) throw new RpcError(RPC_ERRORS.conflict, msg(t, "SKU already in use"), { field: "sku" });
+  if (taken.length) {
+    throw new RpcError(RPC_ERRORS.conflict, msg(t, "SKU already in use"), { field: "sku" });
+  }
   const id = newId();
   await db.sql`INSERT INTO products (id, sku, name, kind, price, stock, status)
     VALUES (${id}, ${input.sku}, ${input.name}, ${input.kind}, ${input.price}, ${input.stock}, ${input.status})`;
   const rows = await db.sql`SELECT * FROM products WHERE id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) throw new Error("Product vanished after create");
+  if (!row) {
+    throw new Error("Product vanished after create");
+  }
   return toProduct(row);
 }
 
@@ -201,8 +205,13 @@ export async function listProducts(db: Db, f: ProductFilter, t?: Translator) {
   if (f.cursor !== null) {
     try {
       const parsed: unknown = JSON.parse(Buffer.from(f.cursor, "base64url").toString("utf8"));
-      if (!parsed || typeof parsed !== "object" || typeof (parsed as Record<string, unknown>).id !== "string")
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        typeof (parsed as Record<string, unknown>).id !== "string"
+      ) {
         throw new Error("bad cursor");
+      }
       cursorId = (parsed as Record<string, unknown>).id as string;
     } catch {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: cursor is malformed"), {
@@ -254,23 +263,28 @@ export async function createOrder(
   items: readonly OrderItemInput[],
   t?: Translator,
 ): Promise<Order> {
-  if (items.length === 0)
+  if (items.length === 0) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Order must contain at least one item"));
+  }
   const products: Product[] = [];
   for (const item of items) {
-    if (!Number.isInteger(item.quantity) || item.quantity < 1)
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: quantity must be at least 1"), {
         field: "quantity",
       });
+    }
     const product = await getProduct(db, item.productId);
-    if (!product)
+    if (!product) {
       throw new RpcError(RPC_ERRORS.notFound, msg(t, "Product not found"), { field: "productId" });
-    if (product.status !== "active")
+    }
+    if (product.status !== "active") {
       throw new RpcError(RPC_ERRORS.conflict, msg(t, "Product is not active"), { field: "productId" });
-    if (product.stock !== null && product.stock < item.quantity)
+    }
+    if (product.stock !== null && product.stock < item.quantity) {
       throw new RpcError(RPC_ERRORS.conflict, msg(t, "Insufficient stock for this product"), {
         field: "productId",
       });
+    }
     products.push(product);
   }
   let orderNumber = "";
@@ -283,7 +297,9 @@ export async function createOrder(
       break;
     }
   }
-  if (!orderNumber) throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate an order number"));
+  if (!orderNumber) {
+    throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate an order number"));
+  }
   const id = newId();
   const now = toDbTime(new Date());
   const total = items.reduce((sum, item, i) => sum + item.quantity * (products[i]?.price ?? 0), 0);
@@ -296,12 +312,15 @@ export async function createOrder(
       const product = products[i] as Product;
       await tx`INSERT INTO order_items (id, order_id, product_id, quantity, unit_price)
         VALUES (${newId()}, ${id}, ${product.id}, ${item.quantity}, ${product.price})`;
-      if (product.stock !== null)
+      if (product.stock !== null) {
         await tx`UPDATE products SET stock = stock - ${item.quantity} WHERE id = ${product.id}`;
+      }
     }
   });
   const order = await getOrder(db, id);
-  if (!order) throw new Error("Order vanished after create");
+  if (!order) {
+    throw new Error("Order vanished after create");
+  }
   return { ...order, total };
 }
 
@@ -312,7 +331,9 @@ export async function createOrder(
 export async function getOrder(db: Db, id: string): Promise<Order | null> {
   const rows = await db.sql`SELECT * FROM orders WHERE id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   const itemRows = await db.sql`SELECT oi.*, p.name AS product_name FROM order_items oi
     LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ${id} ORDER BY oi.id`;
   const items = (itemRows as Record<string, unknown>[]).map((r) => ({
@@ -362,7 +383,9 @@ async function nextInvoiceNumber(tx: SQL, now: Date): Promise<string> {
       // Lost a race with a concurrent insert; retry the UPDATE.
     }
   }
-  if (last < 1) throw new Error("Could not allocate an invoice number");
+  if (last < 1) {
+    throw new Error("Could not allocate an invoice number");
+  }
   return `INV/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${String(last).padStart(5, "0")}`;
 }
 
@@ -395,31 +418,38 @@ export interface CreateInvoiceInput {
  * for empty lines or an out-of-range tax rate.
  */
 export async function createInvoice(db: Db, input: CreateInvoiceInput, t?: Translator): Promise<Invoice> {
-  if (input.lines.length === 0)
+  if (input.lines.length === 0) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invoice must contain at least one line"));
-  if (!Number.isInteger(input.taxRateBp) || input.taxRateBp < 0 || input.taxRateBp > 10000)
+  }
+  if (!Number.isInteger(input.taxRateBp) || input.taxRateBp < 0 || input.taxRateBp > 10000) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       msg(t, "Invalid params: tax rate must be 0–10000 basis points"),
       { field: "taxRateBp" },
     );
+  }
   if (input.orderId) {
     const order = await getOrder(db, input.orderId);
-    if (!order) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Order not found"), { field: "orderId" });
+    if (!order) {
+      throw new RpcError(RPC_ERRORS.notFound, msg(t, "Order not found"), { field: "orderId" });
+    }
   }
   for (const line of input.lines) {
-    if (!Number.isInteger(line.quantity) || line.quantity < 1)
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: quantity must be at least 1"), {
         field: "quantity",
       });
-    if (!Number.isInteger(line.unitPrice) || line.unitPrice < 0)
+    }
+    if (!Number.isInteger(line.unitPrice) || line.unitPrice < 0) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: unitPrice must be >= 0"), {
         field: "unitPrice",
       });
+    }
     if (line.productId) {
       const product = await getProduct(db, line.productId);
-      if (!product)
+      if (!product) {
         throw new RpcError(RPC_ERRORS.notFound, msg(t, "Product not found"), { field: "productId" });
+      }
     }
   }
   const id = newId();
@@ -431,12 +461,15 @@ export async function createInvoice(db: Db, input: CreateInvoiceInput, t?: Trans
         discount, tax_rate_bp, issued_at, due_at)
       VALUES (${id}, ${number}, ${input.orderId}, ${input.customerName}, ${input.customerEmail}, 'issued',
         ${input.discount}, ${input.taxRateBp}, ${toDbTime(now)}, ${toDbTime(due)})`;
-    for (const line of input.lines)
+    for (const line of input.lines) {
       await tx`INSERT INTO invoice_lines (id, invoice_id, product_id, description, quantity, unit_price)
         VALUES (${newId()}, ${id}, ${line.productId}, ${line.description}, ${line.quantity}, ${line.unitPrice})`;
+    }
   });
   const invoice = await getInvoice(db, id);
-  if (!invoice) throw new Error("Invoice vanished after create");
+  if (!invoice) {
+    throw new Error("Invoice vanished after create");
+  }
   return invoice;
 }
 
@@ -478,7 +511,9 @@ function toInvoice(
 export async function getInvoice(db: Db, id: string): Promise<Invoice | null> {
   const rows = await db.sql`SELECT * FROM invoices WHERE id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   const lineRows = await db.sql`SELECT * FROM invoice_lines WHERE invoice_id = ${id} ORDER BY id`;
   const lines = (lineRows as Record<string, unknown>[]).map((r) => ({
     id: String(r.id),
@@ -500,11 +535,12 @@ export async function getInvoice(db: Db, id: string): Promise<Invoice | null> {
   if (row.order_id) {
     const orderRows = await db.sql`SELECT user_id, member_id FROM orders WHERE id = ${row.order_id}`;
     const order = orderRows[0] as Record<string, unknown> | undefined;
-    if (order)
+    if (order) {
       owner = {
         userId: (order.user_id as string | null) ?? null,
         memberId: (order.member_id as string | null) ?? null,
       };
+    }
   }
   return toInvoice(row, lines, payments, owner);
 }
@@ -532,21 +568,29 @@ export async function recordPayment(
   t?: Translator,
 ): Promise<Invoice> {
   const invoice = await getInvoice(db, invoiceId);
-  if (!invoice) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Invoice not found"));
-  if (invoice.status === "void")
+  if (!invoice) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Invoice not found"));
+  }
+  if (invoice.status === "void") {
     throw new RpcError(RPC_ERRORS.conflict, msg(t, "Invoice is void and cannot accept payments"));
-  if (input.amount > invoice.totals.balance)
+  }
+  if (input.amount > invoice.totals.balance) {
     throw new RpcError(RPC_ERRORS.conflict, msg(t, "Payment exceeds the outstanding balance"), {
       field: "amount",
     });
+  }
   const now = toDbTime(new Date());
   const settled = input.amount === invoice.totals.balance;
   await db.sql.begin(async (tx) => {
     await tx`INSERT INTO payments (id, invoice_id, method, amount, gateway_reference, paid_at)
       VALUES (${newId()}, ${invoiceId}, ${input.method}, ${input.amount}, ${input.gatewayReference}, ${now})`;
-    if (settled) await tx`UPDATE invoices SET status = 'paid' WHERE id = ${invoiceId}`;
+    if (settled) {
+      await tx`UPDATE invoices SET status = 'paid' WHERE id = ${invoiceId}`;
+    }
   });
   const updated = await getInvoice(db, invoiceId);
-  if (!updated) throw new Error("Invoice vanished after payment");
+  if (!updated) {
+    throw new Error("Invoice vanished after payment");
+  }
   return updated;
 }

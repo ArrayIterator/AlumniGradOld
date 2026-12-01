@@ -24,13 +24,17 @@ export class SettingsStore {
 
   /** Returns effective settings (stored values over defaults). */
   async get(): Promise<Settings> {
-    if (this.#settings) return this.#settings;
+    if (this.#settings) {
+      return this.#settings;
+    }
     const rows: { setting_key: string; setting_value: string }[] = await this.db
       .sql`SELECT setting_key, setting_value FROM settings`;
     const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS };
     for (const row of rows) {
       const name = NAME_BY_KEY.get(row.setting_key);
-      if (name) merged[name] = JSON.parse(row.setting_value);
+      if (name) {
+        merged[name] = JSON.parse(row.setting_value);
+      }
     }
     this.#settings = merged as unknown as Settings;
     return this.#settings;
@@ -49,8 +53,9 @@ export class SettingsStore {
         const json = JSON.stringify(value);
         const updated =
           await tx`UPDATE settings SET setting_value = ${json}, updated_by = ${actorId}, updated_at = ${now} WHERE setting_key = ${key}`;
-        if (updated.count === 0)
+        if (updated.count === 0) {
           await tx`INSERT INTO settings (setting_key, setting_value, updated_by, updated_at) VALUES (${key}, ${json}, ${actorId}, ${now})`;
+        }
       }
     });
     this.#settings = null;
@@ -59,12 +64,17 @@ export class SettingsStore {
 
   /** Returns every module's enabled flag. */
   async modules(): Promise<Record<ModuleKey, boolean>> {
-    if (this.#modules) return this.#modules;
+    if (this.#modules) {
+      return this.#modules;
+    }
     const rows: { module_key: string; is_enabled: number }[] = await this.db
       .sql`SELECT module_key, is_enabled FROM modules`;
     const result = { ...DEFAULT_MODULES };
-    for (const row of rows)
-      if (isModuleKey(row.module_key)) result[row.module_key] = Number(row.is_enabled) === 1;
+    for (const row of rows) {
+      if (isModuleKey(row.module_key)) {
+        result[row.module_key] = Number(row.is_enabled) === 1;
+      }
+    }
     this.#modules = result;
     return result;
   }
@@ -75,9 +85,10 @@ export class SettingsStore {
     const now = toDbTime(new Date());
     const updated = await this.db
       .sql`UPDATE modules SET is_enabled = ${flag}, updated_at = ${now} WHERE module_key = ${key}`;
-    if (updated.count === 0)
+    if (updated.count === 0) {
       await this.db
         .sql`INSERT INTO modules (module_key, is_enabled, updated_at) VALUES (${key}, ${flag}, ${now})`;
+    }
     this.#modules = null;
   }
 }

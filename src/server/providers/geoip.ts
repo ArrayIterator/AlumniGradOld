@@ -91,10 +91,14 @@ export class GeoIpManager {
         string,
         string
       >;
-      for (const [key, value] of Object.entries(credentials)) headers[key] = value;
+      for (const [key, value] of Object.entries(credentials)) {
+        headers[key] = value;
+      }
     }
     const res = await fetch(source.downloadUrl, { headers });
-    if (!res.ok) throw new Error(`GeoIP download failed: ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw new Error(`GeoIP download failed: ${res.status} ${res.statusText}`);
+    }
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { createHash } = await import("node:crypto");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -122,7 +126,9 @@ export class GeoIpManager {
    */
   async lookup(ip: string): Promise<GeoIpResult | null> {
     if (!this.#reader) {
-      if (!(await this.load())) return null;
+      if (!(await this.load())) {
+        return null;
+      }
     }
     const record = this.#reader?.get(ip) as
       | {
@@ -132,7 +138,9 @@ export class GeoIpManager {
         }
       | null
       | undefined;
-    if (!record) return null;
+    if (!record) {
+      return null;
+    }
     return {
       country: record.country?.iso_code ?? null,
       city: record.city?.names?.en ?? null,

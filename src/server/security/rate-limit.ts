@@ -83,10 +83,16 @@ export class MemoryRateLimiter implements RateLimiter {
   }
 
   #sweep(now: number): void {
-    if (now - this.#lastSweep < 60_000) return;
+    if (now - this.#lastSweep < 60_000) {
+      return;
+    }
     this.#lastSweep = now;
     const cutoff = now - this.#longestWindow;
-    for (const [key, times] of this.#hits) if ((times.at(-1) ?? 0) <= cutoff) this.#hits.delete(key);
+    for (const [key, times] of this.#hits) {
+      if ((times.at(-1) ?? 0) <= cutoff) {
+        this.#hits.delete(key);
+      }
+    }
   }
 }
 
@@ -99,7 +105,9 @@ export class MemoryRateLimiter implements RateLimiter {
 export function clientIp(req: Request, socketIp: string | null, trustedProxies: number): string | null {
   if (trustedProxies > 0) {
     const cf = req.headers.get("cf-connecting-ip");
-    if (cf) return cf.trim();
+    if (cf) {
+      return cf.trim();
+    }
     const hops =
       req.headers
         .get("x-forwarded-for")
@@ -107,7 +115,9 @@ export function clientIp(req: Request, socketIp: string | null, trustedProxies: 
         .map((h) => h.trim())
         .filter(Boolean) ?? [];
     const forwarded = hops.at(-Math.min(trustedProxies, hops.length));
-    if (forwarded) return forwarded;
+    if (forwarded) {
+      return forwarded;
+    }
   }
   return socketIp;
 }

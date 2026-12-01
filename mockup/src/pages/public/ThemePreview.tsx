@@ -22,6 +22,7 @@ const asCard = (a: Article) => ({ ...a, url: url(a), published_at: a.publishedAt
 /** Sample routes for each view so reviewers can jump between templates. */
 export const SAMPLE_ROUTES: Record<TemplateName, string> = {
   index: "/",
+  landing: "/page/about-the-alumni-association?view=landing",
   singular: "/page/code-of-conduct?view=singular",
   post: "/post/class-of-2016-reunion-recap-10-years-of-impact",
   page: "/page/about-the-alumni-association",
@@ -127,13 +128,20 @@ export function routePublic(route: Route, articles: Article[], maintenance: bool
   }
   if (a === "page" && b) {
     const entry = published.find((p) => p.type === "page" && p.slug === b);
-    if (entry)
+    if (entry) {
+      const requestedView = query.get("view");
+      const view =
+        requestedView === "landing" ? "landing" : requestedView === "singular" ? "singular" : "page";
       return {
-        view: query.get("view") === "singular" ? "singular" : "page",
-        data: { entry: asCard(entry) },
+        view,
+        data: {
+          entry: asCard(entry),
+          ...(view === "landing" ? { landing: entry.body } : {}),
+        },
         seo: seo(entry.title),
         status: 200,
       };
+    }
   }
   if (a === "announcements" && !b)
     return {

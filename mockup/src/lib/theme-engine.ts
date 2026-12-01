@@ -23,6 +23,7 @@ import tplError from "../../../themes/default/error.hbs";
 import tplEvent from "../../../themes/default/event.hbs";
 import tplEvents from "../../../themes/default/events.hbs";
 import tplIndex from "../../../themes/default/index.hbs";
+import tplLanding from "../../../themes/default/landing.hbs";
 import themeEn from "../../../themes/default/locales/en.json";
 import themeId from "../../../themes/default/locales/id.json";
 import tplMaintenance from "../../../themes/default/maintenance.hbs";
@@ -50,6 +51,7 @@ const manifest = manifestJson as ThemeManifest;
 
 export const TEMPLATE_SOURCES: Record<TemplateName, string> = {
   index: tplIndex,
+  landing: tplLanding,
   singular: tplSingular,
   post: tplPost,
   page: tplPage,

@@ -43,19 +43,21 @@ const FALLBACKS = { en: identityFallback(AGENDA_STRINGS), id: AGENDA_STRINGS_ID 
  */
 function resolveCallTimezone(p: P, ctx: { site: { defaultTimezone: string } }, t: Translator): string {
   const requested = optStr(p, "timezone", 64);
-  if (requested !== null && !isValidTimezone(requested))
+  if (requested !== null && !isValidTimezone(requested)) {
     throw new RpcError(RPC_ERRORS.invalidParams, t.translate(AGENDA_STRINGS.invalidTimezone), {
       field: "timezone",
     });
+  }
   return resolveTimezone(null, null, requested ?? ctx.site.defaultTimezone);
 }
 
 function readIso(p: P, field: string, t: Translator): string {
   const value = str(p, field, 40);
-  if (Number.isNaN(Date.parse(value)))
+  if (Number.isNaN(Date.parse(value))) {
     throw new RpcError(RPC_ERRORS.invalidParams, t.translate(AGENDA_STRINGS.invalidIsoDate, { field }), {
       field,
     });
+  }
   return new Date(value).toISOString();
 }
 

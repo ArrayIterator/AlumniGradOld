@@ -45,7 +45,9 @@ export const providerMethods: RpcRegistry = {
     async handler(p, ctx) {
       const sources = await listGeoIpSources(ctx.db);
       const source = sources.find((s) => s.id === str(p, "id", 36));
-      if (!source) throw new RpcError(RPC_ERRORS.notFound, "GeoIP source not found");
+      if (!source) {
+        throw new RpcError(RPC_ERRORS.notFound, "GeoIP source not found");
+      }
       const manager = new GeoIpManager(ctx.db, "storage/geoip", ctx.config.appSecret);
       const sha256 = await manager.download(source);
       return { ok: true, sha256 };

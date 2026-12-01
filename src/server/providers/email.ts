@@ -164,7 +164,9 @@ export function signAwsRequest(input: AwsSigV4Input): AwsSigV4Signed {
 export async function sendEmail(db: Db, appSecret: string, email: OutboundEmail): Promise<string> {
   const providers = await listEmailProviders(db);
   const provider = providers.find((p) => p.isActive);
-  if (!provider) throw new Error("No active email provider.");
+  if (!provider) {
+    throw new Error("No active email provider.");
+  }
   const from = email.from ?? providerConfig<{ from: string }>(provider, appSecret).from ?? "";
   switch (provider.kind) {
     case "smtp": {
@@ -237,7 +239,9 @@ async function sendViaApi(
     headers: { "content-type": "application/json", authorization: `${scheme} ${apiKey}` },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Email API failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    throw new Error(`Email API failed: ${res.status} ${await res.text()}`);
+  }
   const data = (await res.json().catch(() => ({}))) as { id?: string; messageId?: string };
   return String(data.id ?? data.messageId ?? "api");
 }
@@ -272,7 +276,9 @@ async function sendViaSes(config: SesConfig, from: string, email: OutboundEmail)
     now: new Date(),
   });
   const res = await fetch(signed.url, { method: "POST", headers: signed.headers, body });
-  if (!res.ok) throw new Error(`SES failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    throw new Error(`SES failed: ${res.status} ${await res.text()}`);
+  }
   const data = (await res.json().catch(() => ({}))) as { MessageId?: string };
   return String(data.MessageId ?? "ses");
 }

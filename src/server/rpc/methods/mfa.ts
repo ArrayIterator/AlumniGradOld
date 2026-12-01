@@ -41,7 +41,9 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(_p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const enrolment = await enrolTotp(
         ctx.db,
         ctx.config.appSecret,
@@ -57,10 +59,13 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const code = str(p, "code", 6);
-      if (!(await verifySecondFactor(ctx.db, ctx.config.appSecret, ownerId, code)))
+      if (!(await verifySecondFactor(ctx.db, ctx.config.appSecret, ownerId, code))) {
         throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid second-factor code");
+      }
       await confirmTotp(ctx.db, ownerId);
       return { ok: true };
     },
@@ -70,12 +75,15 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const password = typeof p.password === "string" ? p.password : "";
       const rows: { email: string }[] = await ctx.db.sql`SELECT email FROM users WHERE id = ${ownerId}`;
       const owner = rows[0];
-      if (!owner || !(await checkCredentials(ctx.db, "users", owner.email, password, ctx.site)))
+      if (!owner || !(await checkCredentials(ctx.db, "users", owner.email, password, ctx.site))) {
         throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      }
       await disableTotp(ctx.db, ownerId);
       return { ok: true };
     },
@@ -85,16 +93,22 @@ export const mfaMethods: RpcRegistry = {
     auth: "public",
     async handler(p, ctx) {
       const scope = oneOf(p, "scope", SCOPES);
-      if (scope !== "users") throw new RpcError(RPC_ERRORS.invalidParams, "MFA is only available for users");
+      if (scope !== "users") {
+        throw new RpcError(RPC_ERRORS.invalidParams, "MFA is only available for users");
+      }
       const login = str(p, "login", 254).toLowerCase();
       const password = typeof p.password === "string" ? p.password : "";
       const code = str(p, "code", 8);
       const ownerId = await checkCredentials(ctx.db, scope, login, password, ctx.site);
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
-      if (!(await hasConfirmedTotp(ctx.db, ownerId)))
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      }
+      if (!(await hasConfirmedTotp(ctx.db, ownerId))) {
         throw new RpcError(RPC_ERRORS.forbidden, "TOTP is not enrolled for this account");
-      if (!(await verifySecondFactor(ctx.db, ctx.config.appSecret, ownerId, code)))
+      }
+      if (!(await verifySecondFactor(ctx.db, ctx.config.appSecret, ownerId, code))) {
         throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid second-factor code");
+      }
       const { token, session } = await createSession(ctx.db, scope, ownerId, {
         ip: ctx.ip,
         userAgent: ctx.req.headers.get("user-agent"),
@@ -116,8 +130,9 @@ export const mfaMethods: RpcRegistry = {
   "auth.resetRequest": method<P>({
     auth: "public",
     async handler(p, ctx) {
-      if (!ctx.site.allowPasswordReset)
+      if (!ctx.site.allowPasswordReset) {
         throw new RpcError(RPC_ERRORS.forbidden, "Password reset is disabled");
+      }
       const scope = oneOf(p, "scope", SCOPES);
       const address = email(p);
       // Always report success so the endpoint never reveals whether an account exists.
@@ -129,12 +144,15 @@ export const mfaMethods: RpcRegistry = {
   "auth.resetConsume": method<P>({
     auth: "public",
     async handler(p, ctx) {
-      if (!ctx.site.allowPasswordReset)
+      if (!ctx.site.allowPasswordReset) {
         throw new RpcError(RPC_ERRORS.forbidden, "Password reset is disabled");
+      }
       const token = str(p, "token", 64);
       const password = typeof p.password === "string" ? p.password : "";
       const changed = await consumePasswordReset(ctx.db, token, password, ctx.site);
-      if (!changed) throw new RpcError(RPC_ERRORS.invalidParams, "Reset token is invalid or expired");
+      if (!changed) {
+        throw new RpcError(RPC_ERRORS.invalidParams, "Reset token is invalid or expired");
+      }
       return { ok: true };
     },
   }),
@@ -143,7 +161,9 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(_p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const challenge = createPasskeyChallenge(ctx.config.appSecret, "users", ownerId);
       const { rpId } = siteOrigin(ctx);
       return {
@@ -160,7 +180,9 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const { origin, rpId } = siteOrigin(ctx);
       const credentialId = await verifyRegistration(
         ctx.db,
@@ -188,7 +210,9 @@ export const mfaMethods: RpcRegistry = {
               .sql`SELECT id FROM users WHERE (email = ${login} OR username = ${login}) AND status = 'active'`
           : await ctx.db.sql`SELECT id FROM members WHERE email = ${login} AND status = 'active'`;
       const owner = rows[0];
-      if (!owner) throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      if (!owner) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      }
       const challenge = createPasskeyChallenge(ctx.config.appSecret, scope, owner.id);
       return {
         challenge: challenge.challenge,
@@ -228,7 +252,9 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(_p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       return { items: await listPasskeys(ctx.db, "users", ownerId) };
     },
   }),
@@ -237,7 +263,9 @@ export const mfaMethods: RpcRegistry = {
     auth: "users",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       await deletePasskey(ctx.db, "users", ownerId, str(p, "id", 36));
       return { ok: true };
     },

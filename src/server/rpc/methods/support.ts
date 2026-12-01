@@ -57,8 +57,12 @@ export async function resolveCaller(ctx: RpcContext): Promise<Caller> {
   const csrf = ctx.req.headers.get("x-csrf-token") ?? "";
   for (const scope of ["users", "members"] as const) {
     const session = await findSession(ctx.db, scope, readCookie(ctx.req, SESSION_COOKIE[scope]));
-    if (!session) continue;
-    if (!safeEqual(csrf, session.csrfToken)) continue;
+    if (!session) {
+      continue;
+    }
+    if (!safeEqual(csrf, session.csrfToken)) {
+      continue;
+    }
     const grants = scope === "users" ? await loadGrants(ctx.db, session.ownerId) : new Set<string>();
     return {
       scope,
@@ -112,8 +116,11 @@ export async function staffTranslator(ctx: RpcContext, domain: ModuleI18nDomain)
  * @throws `forbidden` with the translated missing-grant message.
  */
 export function requireAnySupportGrant(caller: Caller, t: Awaited<ReturnType<typeof translatorFor>>): void {
-  for (const grant of ["support:read", "support:reply", "support:assign"])
-    if (hasGrant(caller.grants, grant)) return;
+  for (const grant of ["support:read", "support:reply", "support:assign"]) {
+    if (hasGrant(caller.grants, grant)) {
+      return;
+    }
+  }
   throw new RpcError(RPC_ERRORS.forbidden, msg(t, "Missing grant: {{grant}}", { grant: "support:read" }));
 }
 
@@ -125,11 +132,12 @@ export const supportMethods: RpcRegistry = {
     async handler(p, ctx) {
       const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
-      if (caller.scope === "users" && !hasGrant(caller.grants, "support:read"))
+      if (caller.scope === "users" && !hasGrant(caller.grants, "support:read")) {
         throw new RpcError(
           RPC_ERRORS.forbidden,
           msg(t, "Missing grant: {{grant}}", { grant: "support:read" }),
         );
+      }
       return listTickets(
         ctx.db,
         caller.scope as RequesterScope,
@@ -153,7 +161,9 @@ export const supportMethods: RpcRegistry = {
     async handler(p, ctx) {
       const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
-      if (caller.scope === "users") requireAnySupportGrant(caller, t);
+      if (caller.scope === "users") {
+        requireAnySupportGrant(caller, t);
+      }
       const ticket = await createTicket(
         ctx.db,
         caller.scope as RequesterScope,
@@ -189,10 +199,13 @@ export const supportMethods: RpcRegistry = {
       const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       const ticket = await getTicket(ctx.db, str(p, "ticketId", 36));
-      if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      if (!ticket) {
+        throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      }
       if (caller.scope === "members") {
-        if (!canSeeTicket("members", caller.ownerId, ticket))
+        if (!canSeeTicket("members", caller.ownerId, ticket)) {
           throw new RpcError(RPC_ERRORS.forbidden, msg(t, "You can only reply to your own tickets"));
+        }
       } else if (!hasGrant(caller.grants, "support:reply")) {
         throw new RpcError(
           RPC_ERRORS.forbidden,
@@ -273,10 +286,13 @@ export const supportMethods: RpcRegistry = {
       const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       const ticket = await getTicket(ctx.db, str(p, "ticketId", 36));
-      if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      if (!ticket) {
+        throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      }
       if (caller.scope === "members") {
-        if (!canSeeTicket("members", caller.ownerId, ticket))
+        if (!canSeeTicket("members", caller.ownerId, ticket)) {
           throw new RpcError(RPC_ERRORS.forbidden, msg(t, "You can only view your own tickets"));
+        }
       } else if (!hasGrant(caller.grants, "support:read")) {
         throw new RpcError(
           RPC_ERRORS.forbidden,
@@ -284,7 +300,9 @@ export const supportMethods: RpcRegistry = {
         );
       }
       const thread = await getThread(ctx.db, ticket.id, caller.scope === "users");
-      if (!thread) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      if (!thread) {
+        throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+      }
       return thread;
     },
   }),

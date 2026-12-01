@@ -201,7 +201,9 @@ export const MODULE_TRANSLATIONS_ID: Record<ModuleI18nDomain, Record<string, str
  * @returns the translated string.
  */
 export function msg(t: Translator | undefined, key: string, vars?: Record<string, string | number>): string {
-  if (!t) return interpolateVars(key, vars);
+  if (!t) {
+    return interpolateVars(key, vars);
+  }
   return t.translate(key, vars);
 }
 
@@ -222,15 +224,21 @@ const bundleCache = new Map<string, TranslationBundle>();
 async function loadBundleFile(dir: string, locale: string): Promise<TranslationBundle> {
   const cacheKey = `${dir}:${locale}`;
   const cached = bundleCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   let bundle: TranslationBundle = {};
   try {
     const file = Bun.file(join(dir, `${locale}.json`));
     if (await file.exists()) {
       const parsed: unknown = await file.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>))
-          if (typeof value === "string") bundle[key] = value;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof value === "string") {
+            bundle[key] = value;
+          }
+        }
+      }
     }
   } catch {
     bundle = {};
@@ -268,8 +276,11 @@ export async function loadDbOverrides(
       ? `${String(row.context)}␄${String(row.source_key)}`
       : String(row.source_key);
     const bucket = dict[loc];
-    if (bucket) bucket[key] = String(row.value);
-    else dict[loc] = { [key]: String(row.value) };
+    if (bucket) {
+      bucket[key] = String(row.value);
+    } else {
+      dict[loc] = { [key]: String(row.value) };
+    }
   }
   return dict;
 }
@@ -369,17 +380,20 @@ export interface ResetTranslationInput {
  * catalog keys.
  */
 export async function resetModuleTranslation(db: Db, input: ResetTranslationInput): Promise<boolean> {
-  if (!(MODULE_TRANSLATION_KEYS[input.domain] as readonly string[]).includes(input.sourceKey))
+  if (!(MODULE_TRANSLATION_KEYS[input.domain] as readonly string[]).includes(input.sourceKey)) {
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: sourceKey is not a module key", {
       field: "sourceKey",
     });
+  }
   // Only an actual override counts as reset: SQLite counts matched rows on UPDATE,
   // so a second reset of an already-default row must report `false`.
   const existing = await db.sql`SELECT is_override FROM translations
     WHERE locale = ${input.locale} AND domain IN ('core', ${input.domain})
       AND context = ${input.context ?? ""} AND source_key = ${input.sourceKey}`;
   const row = existing[0] as Record<string, unknown> | undefined;
-  if (!row || Number(row.is_override) !== 1) return false;
+  if (!row || Number(row.is_override) !== 1) {
+    return false;
+  }
   await db.sql`UPDATE translations SET value = default_value, is_override = 0,
       updated_at = ${toDbTime(new Date())}
     WHERE locale = ${input.locale} AND domain IN ('core', ${input.domain})

@@ -56,16 +56,24 @@ export interface IndexField {
  * @returns de-duplicated tokens in first-seen order, at most {@link SEARCH_TOKEN_MAX_COUNT}.
  */
 export function tokenize(text: string | null): string[] {
-  if (text === null) return [];
+  if (text === null) {
+    return [];
+  }
   const plain = text.replace(/<[^>]*>/g, " ");
   const tokens: string[] = [];
   const seen = new Set<string>();
   for (const match of plain.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
-    if (match.length < SEARCH_TOKEN_MIN_LENGTH || match.length > SEARCH_TOKEN_MAX_LENGTH) continue;
-    if (seen.has(match)) continue;
+    if (match.length < SEARCH_TOKEN_MIN_LENGTH || match.length > SEARCH_TOKEN_MAX_LENGTH) {
+      continue;
+    }
+    if (seen.has(match)) {
+      continue;
+    }
     seen.add(match);
     tokens.push(match);
-    if (tokens.length >= SEARCH_TOKEN_MAX_COUNT) break;
+    if (tokens.length >= SEARCH_TOKEN_MAX_COUNT) {
+      break;
+    }
   }
   return tokens;
 }
@@ -89,7 +97,9 @@ export async function indexEntity(
   for (const field of fields) {
     for (const token of tokenize(field.text)) {
       const prev = weights.get(token) ?? 0;
-      if (field.weight > prev) weights.set(token, field.weight);
+      if (field.weight > prev) {
+        weights.set(token, field.weight);
+      }
     }
   }
   for (const [token, weight] of weights) {
@@ -211,7 +221,9 @@ export async function syncSearchIndex(
  */
 export async function rebuildSearchIndex(db: Db): Promise<number> {
   let total = 0;
-  for (const entityType of SEARCH_INDEX_TYPES) total += await rebuildSearchIndexType(db, entityType);
+  for (const entityType of SEARCH_INDEX_TYPES) {
+    total += await rebuildSearchIndexType(db, entityType);
+  }
   return total;
 }
 
@@ -230,7 +242,9 @@ export async function searchIndexed(
   entityType: SearchIndexType,
   tokens: readonly string[],
 ): Promise<SearchIndexHit[]> {
-  if (tokens.length === 0) return [];
+  if (tokens.length === 0) {
+    return [];
+  }
   const rows = await db.sql`SELECT entity_id, SUM(weight) AS score FROM search_index
     WHERE entity_type = ${entityType} AND token IN ${db.sql([...tokens])}
     GROUP BY entity_id HAVING COUNT(DISTINCT token) = ${tokens.length}

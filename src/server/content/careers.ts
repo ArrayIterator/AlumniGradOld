@@ -146,9 +146,13 @@ export const MODULE_TRANSLATION_KEYS_ID: Record<string, string> = {
 async function loadBundleFile(path: string): Promise<TranslationBundle | undefined> {
   try {
     const file = Bun.file(path);
-    if (!(await file.exists())) return undefined;
+    if (!(await file.exists())) {
+      return undefined;
+    }
     const parsed: unknown = await file.json();
-    if (typeof parsed !== "object" || parsed === null) return undefined;
+    if (typeof parsed !== "object" || parsed === null) {
+      return undefined;
+    }
     return parsed as TranslationBundle;
   } catch {
     return undefined;
@@ -199,7 +203,9 @@ export async function loadModuleTranslator(db: Db, locale?: string): Promise<Tra
   try {
     const rows = await db.sql`SELECT setting_value FROM settings WHERE setting_key = 'active_theme'`;
     const parsed: unknown = JSON.parse(String(rows[0]?.setting_value ?? '"default"'));
-    if (typeof parsed === "string" && parsed.length > 0) themeSlug = parsed;
+    if (typeof parsed === "string" && parsed.length > 0) {
+      themeSlug = parsed;
+    }
   } catch {
     // Keep the default theme slug.
   }
@@ -213,9 +219,13 @@ export async function loadModuleTranslator(db: Db, locale?: string): Promise<Tra
   coreBundle.en = { ...MODULE_TRANSLATION_KEYS };
   for (const loc of [effectiveLocale, fallbackLocale]) {
     const theme = await loadBundleFile(join(root, "themes", themeSlug, "locales", `${loc}.json`));
-    if (theme) themeBundle[loc] = theme;
+    if (theme) {
+      themeBundle[loc] = theme;
+    }
     const core = await loadBundleFile(join(root, "locales", `${loc}.json`));
-    if (core) coreBundle[loc] = { ...coreBundle[loc], ...core };
+    if (core) {
+      coreBundle[loc] = { ...coreBundle[loc], ...core };
+    }
   }
   return createTranslator({
     locale: effectiveLocale,
@@ -242,7 +252,9 @@ export async function translateModuleMessage(
 ): Promise<string> {
   const translator = await loadModuleTranslator(db, locale);
   const hit = translator.translate(key, vars);
-  if (hit !== key) return hit;
+  if (hit !== key) {
+    return hit;
+  }
   return interpolateVars(MODULE_TRANSLATION_KEYS[key] ?? key, vars);
 }
 
@@ -302,7 +314,9 @@ export async function decodePageCursor(
   cursor: string | null | undefined,
   locale?: string,
 ): Promise<PageCursor | null> {
-  if (cursor === null || cursor === undefined || cursor === "") return null;
+  if (cursor === null || cursor === undefined || cursor === "") {
+    return null;
+  }
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (
@@ -311,8 +325,9 @@ export async function decodePageCursor(
       typeof (parsed as Record<string, unknown>).t !== "string" ||
       typeof (parsed as Record<string, unknown>).id !== "string" ||
       Number.isNaN(Date.parse((parsed as Record<string, unknown>).t as string))
-    )
+    ) {
       throw new Error("bad cursor");
+    }
     return parsed as PageCursor;
   } catch {
     throw new RpcError(
@@ -416,19 +431,22 @@ export interface JobInput {
  * @throws `invalidParams` when the employment type is not one of {@link EMPLOYMENT_TYPES}.
  */
 export async function createJob(db: Db, input: JobInput, referrerId: string, locale?: string): Promise<Job> {
-  if (!EMPLOYMENT_TYPES.includes(input.employmentType))
+  if (!EMPLOYMENT_TYPES.includes(input.employmentType)) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "careers.job.invalidEmploymentType", locale),
       { field: "employmentType" },
     );
+  }
   const id = newId();
   const now = toDbTime(new Date());
   await db.sql`INSERT INTO jobs (id, title, company, location, employment_type, referrer_id, status, posted_at)
     VALUES (${id}, ${input.title}, ${input.company}, ${input.location}, ${input.employmentType},
             ${referrerId}, 'open', ${now})`;
   const saved = await getJob(db, id);
-  if (!saved) throw new Error("Job vanished after insert");
+  if (!saved) {
+    throw new Error("Job vanished after insert");
+  }
   // Keep the portable FTS index in step with the stored listing.
   await indexEntity(db, "job", id, [
     { text: saved.title, weight: SEARCH_FIELD_WEIGHTS.title },
@@ -471,31 +489,36 @@ export async function requestMentorship(
   menteeId: string,
   locale?: string,
 ): Promise<Mentorship> {
-  if (mentorId === menteeId)
+  if (mentorId === menteeId) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "careers.mentorship.selfRequest", locale),
       { field: "mentorId" },
     );
+  }
   const profile = await db.sql`SELECT user_id FROM mentor_profiles WHERE user_id = ${mentorId}`;
-  if (!profile.length)
+  if (!profile.length) {
     throw new RpcError(
       RPC_ERRORS.notFound,
       await translateModuleMessage(db, "careers.mentorship.mentorNotFound", locale),
     );
+  }
   const existing =
     await db.sql`SELECT id FROM mentorships WHERE mentor_id = ${mentorId} AND mentee_id = ${menteeId}`;
-  if (existing.length)
+  if (existing.length) {
     throw new RpcError(
       RPC_ERRORS.conflict,
       await translateModuleMessage(db, "careers.mentorship.duplicate", locale),
     );
+  }
   const id = newId();
   const now = toDbTime(new Date());
   await db.sql`INSERT INTO mentorships (id, mentor_id, mentee_id, status, created_at)
     VALUES (${id}, ${mentorId}, ${menteeId}, 'requested', ${now})`;
   const rows = await db.sql`SELECT * FROM mentorships WHERE id = ${id}`;
-  if (!rows[0]) throw new Error("Mentorship vanished after insert");
+  if (!rows[0]) {
+    throw new Error("Mentorship vanished after insert");
+  }
   return toMentorship(rows[0]);
 }
 

@@ -84,7 +84,9 @@ export function verifyPasskeyChallenge(
   token: string,
   expiresAt: string,
 ): boolean {
-  if (Number.isNaN(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) return false;
+  if (Number.isNaN(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
+    return false;
+  }
   const expected = hmacHex(secret, `${scope}:${ownerId}:${challenge}:${Date.parse(expiresAt)}`);
   return (
     Buffer.from(expected).length === Buffer.from(token).length &&
@@ -109,9 +111,12 @@ export function decodeCbor(bytes: Uint8Array): CborValue {
     const b = bytes[pos++] as number;
     const major = b >> 5;
     let value = b & 0x1f;
-    if (value < 24) return { major, value };
-    if (value === 24) value = bytes[pos++] as number;
-    else if (value === 25) {
+    if (value < 24) {
+      return { major, value };
+    }
+    if (value === 24) {
+      value = bytes[pos++] as number;
+    } else if (value === 25) {
       value = ((bytes[pos] as number) << 8) | (bytes[pos + 1] as number);
       pos += 2;
     } else if (value === 26) {
@@ -121,13 +126,19 @@ export function decodeCbor(bytes: Uint8Array): CborValue {
         ((bytes[pos + 2] as number) << 8) |
         (bytes[pos + 3] as number);
       pos += 4;
-    } else throw new Error("Unsupported CBOR length encoding.");
+    } else {
+      throw new Error("Unsupported CBOR length encoding.");
+    }
     return { major, value };
   };
   const read = (): CborValue => {
     const { major, value } = readHeader();
-    if (major === 0) return value;
-    if (major === 1) return -1 - value;
+    if (major === 0) {
+      return value;
+    }
+    if (major === 1) {
+      return -1 - value;
+    }
     if (major === 2) {
       const out = bytes.slice(pos, pos + value);
       pos += value;
@@ -140,18 +151,28 @@ export function decodeCbor(bytes: Uint8Array): CborValue {
     }
     if (major === 4) {
       const out: CborValue[] = [];
-      for (let i = 0; i < value; i += 1) out.push(read());
+      for (let i = 0; i < value; i += 1) {
+        out.push(read());
+      }
       return out;
     }
     if (major === 5) {
       const out = new Map<CborValue, CborValue>();
-      for (let i = 0; i < value; i += 1) out.set(read(), read());
+      for (let i = 0; i < value; i += 1) {
+        out.set(read(), read());
+      }
       return out;
     }
     if (major === 7) {
-      if (value === 20) return false;
-      if (value === 21) return true;
-      if (value === 22) return null;
+      if (value === 20) {
+        return false;
+      }
+      if (value === 21) {
+        return true;
+      }
+      if (value === 22) {
+        return null;
+      }
       throw new Error(`Unsupported CBOR simple value ${value}.`);
     }
     throw new Error(`Unsupported CBOR major type ${major}.`);
@@ -163,19 +184,27 @@ export function decodeCbor(bytes: Uint8Array): CborValue {
 export function encodeCbor(value: CborValue): Uint8Array {
   const parts: Uint8Array[] = [];
   const header = (major: number, n: number): void => {
-    if (n < 24) parts.push(new Uint8Array([major * 32 + n]));
-    else if (n < 256) parts.push(new Uint8Array([major * 32 + 24, n]));
-    else if (n < 65536) parts.push(new Uint8Array([major * 32 + 25, (n >> 8) & 0xff, n & 0xff]));
-    else
+    if (n < 24) {
+      parts.push(new Uint8Array([major * 32 + n]));
+    } else if (n < 256) {
+      parts.push(new Uint8Array([major * 32 + 24, n]));
+    } else if (n < 65536) {
+      parts.push(new Uint8Array([major * 32 + 25, (n >> 8) & 0xff, n & 0xff]));
+    } else {
       parts.push(
         new Uint8Array([major * 32 + 26, (n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]),
       );
+    }
   };
   const encode = (v: CborValue): void => {
     if (typeof v === "number") {
-      if (Number.isInteger(v) && v >= 0) header(0, v);
-      else if (Number.isInteger(v)) header(1, -1 - v);
-      else throw new Error("CBOR encoder only supports integers.");
+      if (Number.isInteger(v) && v >= 0) {
+        header(0, v);
+      } else if (Number.isInteger(v)) {
+        header(1, -1 - v);
+      } else {
+        throw new Error("CBOR encoder only supports integers.");
+      }
     } else if (typeof v === "string") {
       const bytes = new TextEncoder().encode(v);
       header(3, bytes.length);
@@ -185,16 +214,22 @@ export function encodeCbor(value: CborValue): Uint8Array {
       parts.push(v);
     } else if (Array.isArray(v)) {
       header(4, v.length);
-      for (const item of v) encode(item);
+      for (const item of v) {
+        encode(item);
+      }
     } else if (v instanceof Map) {
       header(5, v.size);
       for (const [k, val] of v) {
         encode(k);
         encode(val);
       }
-    } else if (typeof v === "boolean") header(7, v ? 21 : 20);
-    else if (v === null) header(7, 22);
-    else throw new Error("Unsupported CBOR value.");
+    } else if (typeof v === "boolean") {
+      header(7, v ? 21 : 20);
+    } else if (v === null) {
+      header(7, 22);
+    } else {
+      throw new Error("Unsupported CBOR value.");
+    }
   };
   encode(value);
   const total = parts.reduce((n, p) => n + p.length, 0);
@@ -224,7 +259,9 @@ export interface ParsedAuthData {
 }
 
 function parseAuthData(authData: Uint8Array): ParsedAuthData {
-  if (authData.length < 37) throw new Error("authenticatorData is too short.");
+  if (authData.length < 37) {
+    throw new Error("authenticatorData is too short.");
+  }
   const rpIdHash = authData.slice(0, 32);
   const flags = authData[32] as number;
   const signCount =
@@ -232,8 +269,9 @@ function parseAuthData(authData: Uint8Array): ParsedAuthData {
     ((authData[34] as number) << 16) |
     ((authData[35] as number) << 8) |
     (authData[36] as number);
-  if ((flags & 0x40) === 0)
+  if ((flags & 0x40) === 0) {
     return { rpIdHash, flags, signCount, aaguid: null, credentialId: null, coseKey: null };
+  }
   let pos = 37;
   const aaguid = authData.slice(pos, pos + 16);
   pos += 16; // AAGUID
@@ -254,11 +292,14 @@ export function aaguidToUuid(aaguid: Uint8Array): string {
 function cosePublicKeyJwk(coseKey: Map<CborValue, CborValue>): { x: string; y: string } {
   const get = (k: number): Uint8Array => {
     const v = coseKey.get(k);
-    if (!(v instanceof Uint8Array)) throw new Error("COSE public key is missing a coordinate.");
+    if (!(v instanceof Uint8Array)) {
+      throw new Error("COSE public key is missing a coordinate.");
+    }
     return v;
   };
-  if (coseKey.get(1) !== 2 || coseKey.get(3) !== -7 || coseKey.get(-1) !== 1)
+  if (coseKey.get(1) !== 2 || coseKey.get(3) !== -7 || coseKey.get(-1) !== 1) {
     throw new Error("Only ES256 (P-256) credentials are supported.");
+  }
   return { x: toB64url(get(-2)), y: toB64url(get(-3)) };
 }
 
@@ -273,15 +314,22 @@ function checkClientData(
     challenge?: string;
     origin?: string;
   };
-  if (clientData.type !== expectedType) throw new Error("clientData type mismatch.");
-  if (clientData.challenge !== challenge) throw new Error("clientData challenge mismatch.");
-  if (clientData.origin !== origin) throw new Error("clientData origin mismatch.");
+  if (clientData.type !== expectedType) {
+    throw new Error("clientData type mismatch.");
+  }
+  if (clientData.challenge !== challenge) {
+    throw new Error("clientData challenge mismatch.");
+  }
+  if (clientData.origin !== origin) {
+    throw new Error("clientData origin mismatch.");
+  }
 }
 
 function checkRpIdHash(rpIdHash: Uint8Array, rpId: string): void {
   const expected = createHash("sha256").update(rpId, "utf8").digest();
-  if (rpIdHash.length !== 32 || !timingSafeEqual(Buffer.from(rpIdHash), expected))
+  if (rpIdHash.length !== 32 || !timingSafeEqual(Buffer.from(rpIdHash), expected)) {
     throw new Error("rpIdHash mismatch.");
+  }
 }
 
 /** Attestation formats the server verifies (W3C WebAuthn Level 2, §8). */
@@ -290,7 +338,9 @@ export const SUPPORTED_ATTESTATION_FORMATS = ["none", "packed", "fido-u2f"] as c
 export type AttestationFormat = (typeof SUPPORTED_ATTESTATION_FORMATS)[number];
 
 function requireBytes(value: CborValue | undefined, what: string): Uint8Array {
-  if (!(value instanceof Uint8Array)) throw new Error(`Attestation is missing ${what}.`);
+  if (!(value instanceof Uint8Array)) {
+    throw new Error(`Attestation is missing ${what}.`);
+  }
   return value;
 }
 
@@ -299,8 +349,9 @@ function checkCertificateValidity(cert: X509Certificate): void {
   const now = Date.now();
   const from = Date.parse(cert.validFrom);
   const to = Date.parse(cert.validTo);
-  if (Number.isNaN(from) || Number.isNaN(to) || now < from || now > to)
+  if (Number.isNaN(from) || Number.isNaN(to) || now < from || now > to) {
     throw new Error("Attestation certificate is expired or not yet valid.");
+  }
 }
 
 /**
@@ -310,24 +361,33 @@ function checkCertificateValidity(cert: X509Certificate): void {
  * @throws when the chain is broken, expired, or not rooted in a self-signed CA.
  */
 function verifyCertificateChain(chain: X509Certificate[]): void {
-  for (const cert of chain) checkCertificateValidity(cert);
+  for (const cert of chain) {
+    checkCertificateValidity(cert);
+  }
   for (let i = 0; i < chain.length - 1; i += 1) {
     const cert = chain[i] as X509Certificate;
     const issuer = chain[i + 1] as X509Certificate;
-    if (cert.issuer !== issuer.subject)
+    if (cert.issuer !== issuer.subject) {
       throw new Error("Attestation certificate chain is broken: issuer mismatch.");
-    if (!cert.verify(issuer.publicKey))
+    }
+    if (!cert.verify(issuer.publicKey)) {
       throw new Error("Attestation certificate chain signature is invalid.");
+    }
   }
   const root = chain[chain.length - 1] as X509Certificate;
-  if (root.issuer !== root.subject || !root.verify(root.publicKey))
+  if (root.issuer !== root.subject || !root.verify(root.publicKey)) {
     throw new Error("Attestation certificate chain root is not self-signed.");
-  if (!root.ca) throw new Error("Attestation certificate chain root is not a CA.");
+  }
+  if (!root.ca) {
+    throw new Error("Attestation certificate chain root is not a CA.");
+  }
 }
 
 /** Parses one DER certificate from an `x5c` entry. */
 function parseAttestationCertificate(der: CborValue, format: string): X509Certificate {
-  if (!(der instanceof Uint8Array)) throw new Error(`${format} attestation certificate is not valid DER.`);
+  if (!(der instanceof Uint8Array)) {
+    throw new Error(`${format} attestation certificate is not valid DER.`);
+  }
   try {
     return new X509Certificate(der);
   } catch {
@@ -354,7 +414,9 @@ function verifyAttestationSignature(
   } else {
     throw new Error(`Unsupported attestation signature algorithm: ${alg}.`);
   }
-  if (!ok) throw new Error("Attestation signature is invalid.");
+  if (!ok) {
+    throw new Error("Attestation signature is invalid.");
+  }
 }
 
 /**
@@ -377,42 +439,60 @@ export function verifyAttestation(
 ): AttestationFormat {
   const signed = Buffer.concat([Buffer.from(authData), Buffer.from(clientDataHash)]);
   if (fmt === "none") {
-    if (attStmt.size !== 0)
+    if (attStmt.size !== 0) {
       throw new Error('Attestation format "none" must have an empty attestation statement.');
+    }
     return "none";
   }
   if (fmt === "packed") {
     const alg = attStmt.get("alg");
-    if (typeof alg !== "number") throw new Error("Packed attestation is missing alg.");
+    if (typeof alg !== "number") {
+      throw new Error("Packed attestation is missing alg.");
+    }
     const sig = requireBytes(attStmt.get("sig"), "packed attestation signature");
     const x5c = attStmt.get("x5c");
     if (x5c === undefined) {
       // Self-attestation: signed with the credential public key itself.
-      if (alg !== -7) throw new Error("Packed self-attestation only supports ES256 (alg -7).");
-      if (!parsed.coseKey) throw new Error("Attested credential data is missing.");
+      if (alg !== -7) {
+        throw new Error("Packed self-attestation only supports ES256 (alg -7).");
+      }
+      if (!parsed.coseKey) {
+        throw new Error("Attested credential data is missing.");
+      }
       const jwk = cosePublicKeyJwk(parsed.coseKey);
       const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, format: "jwk" });
       verifyAttestationSignature(alg, key, signed, sig);
       return "packed";
     }
-    if (!Array.isArray(x5c) || x5c.length === 0) throw new Error("Packed attestation x5c is empty.");
-    if (alg !== -7 && alg !== -257) throw new Error(`Unsupported packed attestation algorithm: ${alg}.`);
+    if (!Array.isArray(x5c) || x5c.length === 0) {
+      throw new Error("Packed attestation x5c is empty.");
+    }
+    if (alg !== -7 && alg !== -257) {
+      throw new Error(`Unsupported packed attestation algorithm: ${alg}.`);
+    }
     const chain = x5c.map((der) => parseAttestationCertificate(der, "Packed"));
     verifyCertificateChain(chain);
     const leaf = chain[0] as X509Certificate;
-    if (leaf.ca) throw new Error("Packed attestation leaf certificate must not be a CA.");
+    if (leaf.ca) {
+      throw new Error("Packed attestation leaf certificate must not be a CA.");
+    }
     verifyAttestationSignature(alg, leaf.publicKey, signed, sig);
     return "packed";
   }
   if (fmt === "fido-u2f") {
     const sig = requireBytes(attStmt.get("sig"), "FIDO U2F attestation signature");
     const x5c = attStmt.get("x5c");
-    if (!Array.isArray(x5c) || x5c.length !== 1)
+    if (!Array.isArray(x5c) || x5c.length !== 1) {
       throw new Error("FIDO U2F attestation must carry exactly one certificate.");
+    }
     const leaf = parseAttestationCertificate(x5c[0] as CborValue, "FIDO U2F");
     checkCertificateValidity(leaf);
-    if (leaf.ca) throw new Error("FIDO U2F attestation certificate must not be a CA.");
-    if (!parsed.coseKey || !parsed.credentialId) throw new Error("Attested credential data is missing.");
+    if (leaf.ca) {
+      throw new Error("FIDO U2F attestation certificate must not be a CA.");
+    }
+    if (!parsed.coseKey || !parsed.credentialId) {
+      throw new Error("Attested credential data is missing.");
+    }
     const jwk = cosePublicKeyJwk(parsed.coseKey);
     const x = Buffer.from(jwk.x.replace(/-/g, "+").replace(/_/g, "/"), "base64");
     const y = Buffer.from(jwk.y.replace(/-/g, "+").replace(/_/g, "/"), "base64");
@@ -424,8 +504,9 @@ export function verifyAttestation(
       Buffer.concat([Buffer.from([0x04]), x, y]),
     ]);
     // FIDO U2F signatures are DER-encoded ECDSA (not raw R‖S).
-    if (!cryptoVerify(null, verificationData, leaf.publicKey, sig))
+    if (!cryptoVerify(null, verificationData, leaf.publicKey, sig)) {
       throw new Error("FIDO U2F attestation signature is invalid.");
+    }
     return "fido-u2f";
   }
   throw new Error(`Unsupported attestation format: ${fmt}.`);
@@ -459,22 +540,37 @@ export async function verifyRegistration(
 ): Promise<string> {
   if (
     !verifyPasskeyChallenge(secret, scope, ownerId, challenge.challenge, challenge.token, challenge.expiresAt)
-  )
+  ) {
     throw new Error("Invalid or expired challenge.");
+  }
   checkClientData(response.clientDataJSON, "webauthn.create", challenge.challenge, origin);
   const attestation = decodeCbor(b64url(response.attestationObject));
-  if (!(attestation instanceof Map)) throw new Error("Attestation object is not a CBOR map.");
+  if (!(attestation instanceof Map)) {
+    throw new Error("Attestation object is not a CBOR map.");
+  }
   const fmt = attestation.get("fmt");
-  if (typeof fmt !== "string") throw new Error("Attestation is missing fmt.");
+  if (typeof fmt !== "string") {
+    throw new Error("Attestation is missing fmt.");
+  }
   const attStmt = attestation.get("attStmt");
-  if (!(attStmt instanceof Map)) throw new Error("Attestation is missing attStmt.");
+  if (!(attStmt instanceof Map)) {
+    throw new Error("Attestation is missing attStmt.");
+  }
   const authDataRaw = attestation.get("authData");
-  if (!(authDataRaw instanceof Uint8Array)) throw new Error("Attestation is missing authData.");
+  if (!(authDataRaw instanceof Uint8Array)) {
+    throw new Error("Attestation is missing authData.");
+  }
   const parsed = parseAuthData(authDataRaw);
   checkRpIdHash(parsed.rpIdHash, rpId);
-  if ((parsed.flags & 0x01) === 0) throw new Error("User presence flag is not set.");
-  if ((parsed.flags & 0x40) === 0) throw new Error("Attested credential data flag is not set.");
-  if (!parsed.credentialId || !parsed.coseKey) throw new Error("Attested credential data is missing.");
+  if ((parsed.flags & 0x01) === 0) {
+    throw new Error("User presence flag is not set.");
+  }
+  if ((parsed.flags & 0x40) === 0) {
+    throw new Error("Attested credential data flag is not set.");
+  }
+  if (!parsed.credentialId || !parsed.coseKey) {
+    throw new Error("Attested credential data is missing.");
+  }
   const clientDataHash = createHash("sha256").update(b64url(response.clientDataJSON)).digest();
   const attestationFormat = verifyAttestation(fmt, attStmt, authDataRaw, clientDataHash, parsed);
   const jwk = cosePublicKeyJwk(parsed.coseKey);
@@ -516,8 +612,9 @@ export async function verifyAuthentication(
 ): Promise<string> {
   if (
     !verifyPasskeyChallenge(secret, scope, ownerId, challenge.challenge, challenge.token, challenge.expiresAt)
-  )
+  ) {
     throw new Error("Invalid or expired challenge.");
+  }
   checkClientData(response.clientDataJSON, "webauthn.get", challenge.challenge, origin);
   const rows: {
     id: string;
@@ -532,19 +629,26 @@ export async function verifyAuthentication(
       : await db.sql`SELECT id, public_key, sign_count, user_id, member_id FROM passkeys
           WHERE credential_id = ${response.credentialId} AND member_id = ${ownerId}`;
   const row = rows[0];
-  if (!row) throw new Error("Unknown credential.");
+  if (!row) {
+    throw new Error("Unknown credential.");
+  }
   const authData = b64url(response.authenticatorData);
   const parsed = parseAuthData(authData);
   checkRpIdHash(parsed.rpIdHash, rpId);
-  if ((parsed.flags & 0x01) === 0) throw new Error("User presence flag is not set.");
-  if (row.sign_count > 0 && parsed.signCount <= Number(row.sign_count))
+  if ((parsed.flags & 0x01) === 0) {
+    throw new Error("User presence flag is not set.");
+  }
+  if (row.sign_count > 0 && parsed.signCount <= Number(row.sign_count)) {
     throw new Error("Sign count did not increase: possible cloned authenticator.");
+  }
   const jwk = JSON.parse(row.public_key) as { x: string; y: string };
   const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, format: "jwk" });
   const clientDataHash = createHash("sha256").update(b64url(response.clientDataJSON)).digest();
   const signed = Buffer.concat([Buffer.from(authData), clientDataHash]);
   const ok = cryptoVerify(null, signed, { key, dsaEncoding: "ieee-p1363" }, b64url(response.signature));
-  if (!ok) throw new Error("Assertion signature is invalid.");
+  if (!ok) {
+    throw new Error("Assertion signature is invalid.");
+  }
   await db.sql`UPDATE passkeys SET sign_count = ${parsed.signCount}, last_used_at = CURRENT_TIMESTAMP
     WHERE id = ${row.id}`;
   return ownerId;
@@ -570,6 +674,9 @@ export async function listPasskeys(
 
 /** Deletes one passkey of an owner. */
 export async function deletePasskey(db: Db, scope: SessionScope, ownerId: string, id: string): Promise<void> {
-  if (scope === "users") await db.sql`DELETE FROM passkeys WHERE id = ${id} AND user_id = ${ownerId}`;
-  else await db.sql`DELETE FROM passkeys WHERE id = ${id} AND member_id = ${ownerId}`;
+  if (scope === "users") {
+    await db.sql`DELETE FROM passkeys WHERE id = ${id} AND user_id = ${ownerId}`;
+  } else {
+    await db.sql`DELETE FROM passkeys WHERE id = ${id} AND member_id = ${ownerId}`;
+  }
 }

@@ -43,10 +43,14 @@ describe("invoice totals", () => {
     expect(t.balance).toBe(93350);
   });
   test("fixture invoice numbers follow INV/YYYY/MM/NNNNN and are unique", () => {
-    for (const inv of invoices) expect(inv.number).toMatch(/^INV\/\d{4}\/(0[1-9]|1[0-2])\/\d{5}$/);
+    for (const inv of invoices) {
+      expect(inv.number).toMatch(/^INV\/\d{4}\/(0[1-9]|1[0-2])\/\d{5}$/);
+    }
     expect(new Set(invoices.map((i) => i.number)).size).toBe(invoices.length);
   });
   test("paid fixtures carry no balance", () => {
-    for (const inv of invoices.filter((i) => i.status === "paid")) expect(invoiceTotals(inv).balance).toBe(0);
+    for (const inv of invoices.filter((i) => i.status === "paid")) {
+      expect(invoiceTotals(inv).balance).toBe(0);
+    }
   });
 });

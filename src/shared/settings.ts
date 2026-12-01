@@ -97,7 +97,7 @@ export interface Settings {
 
 /** Values used when a setting has never been saved. */
 export const DEFAULT_SETTINGS: Settings = {
-  siteName: "Owl Graduation",
+  siteName: "Alumni Grad",
   siteShortName: "OG",
   siteTagline: "Connecting 48,000 alumni across 62 countries",
   // Bundled owl logo (theme asset); an admin replaces it with a media-library
@@ -168,18 +168,27 @@ const intRange = (min: number, max: number) => (v: unknown) =>
  * @returns an error message, or `null` when valid.
  */
 export function validateSiteUrl(value: unknown): string | null {
-  if (typeof value !== "string") return "Must be a URL.";
-  if (value === "") return null;
+  if (typeof value !== "string") {
+    return "Must be a URL.";
+  }
+  if (value === "") {
+    return null;
+  }
   let url: URL;
   try {
     url = new URL(value);
   } catch {
     return "Must be an absolute URL such as https://alumni.example.ac.id.";
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return "Only http and https are supported.";
-  if (url.username || url.password) return "Credentials are not allowed in the site URL.";
-  if (url.pathname !== "/" || url.search || url.hash || value.endsWith("/"))
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return "Only http and https are supported.";
+  }
+  if (url.username || url.password) {
+    return "Credentials are not allowed in the site URL.";
+  }
+  if (url.pathname !== "/" || url.search || url.hash || value.endsWith("/")) {
     return "Use the origin only, without a trailing slash or path.";
+  }
   return null;
 }
 
@@ -190,9 +199,15 @@ export function validateSiteUrl(value: unknown): string | null {
  * @returns an error message, or `null` when valid.
  */
 export function validateSiteLogoUrl(value: unknown): string | null {
-  if (typeof value !== "string") return "Must be a URL or path.";
-  if (value === "") return null;
-  if (value.startsWith("/") && !value.startsWith("//") && value.length <= 500) return null;
+  if (typeof value !== "string") {
+    return "Must be a URL or path.";
+  }
+  if (value === "") {
+    return null;
+  }
+  if (value.startsWith("/") && !value.startsWith("//") && value.length <= 500) {
+    return null;
+  }
   let url: URL;
   try {
     url = new URL(value);
@@ -226,7 +241,9 @@ export function isSiteUrlConfigured(siteUrl: string): boolean {
  * @returns a bare origin, for example `https://alumnigrad.vercel.app`.
  */
 export function resolveSiteUrl(site: Settings, req: Request, trustProxy: number): string {
-  if (isSiteUrlConfigured(site.siteUrl)) return site.siteUrl;
+  if (isSiteUrlConfigured(site.siteUrl)) {
+    return site.siteUrl;
+  }
   const url = new URL(req.url);
   const forwarded =
     trustProxy > 0 ? req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() : undefined;
@@ -252,7 +269,9 @@ export function resolveSiteForRequest(site: Settings, req: Request, trustProxy: 
 }
 
 const navigation = (v: unknown) => {
-  if (!Array.isArray(v) || v.length > 12) return "Must be a list of at most 12 links.";
+  if (!Array.isArray(v) || v.length > 12) {
+    return "Must be a list of at most 12 links.";
+  }
   for (const item of v) {
     const ok =
       typeof item === "object" &&
@@ -262,7 +281,9 @@ const navigation = (v: unknown) => {
       item.label.length <= 40 &&
       typeof item.url === "string" &&
       /^\/(?!\/)[\w\-./?=&%#]*$/.test(item.url);
-    if (!ok) return "Each link needs a label (≤ 40 chars) and a site-relative URL starting with /.";
+    if (!ok) {
+      return "Each link needs a label (≤ 40 chars) and a site-relative URL starting with /.";
+    }
   }
   return null;
 };
@@ -284,11 +305,17 @@ export const SETTING_VALIDATORS: { [K in keyof Settings]: (value: unknown) => st
   defaultLocale: (v) =>
     typeof v === "string" && /^[a-z]{2,3}$/.test(v) ? null : "Must be an ISO 639-1 locale such as id or en.",
   enabledLocales: (v) => {
-    if (!Array.isArray(v) || v.length === 0) return "Must list at least one locale.";
-    for (const locale of v)
-      if (typeof locale !== "string" || !/^[a-z]{2,3}$/.test(locale))
+    if (!Array.isArray(v) || v.length === 0) {
+      return "Must list at least one locale.";
+    }
+    for (const locale of v) {
+      if (typeof locale !== "string" || !/^[a-z]{2,3}$/.test(locale)) {
         return "Each locale must be an ISO 639-1 code such as id or en.";
-    if (new Set(v).size !== v.length) return "Locales must not repeat.";
+      }
+    }
+    if (new Set(v).size !== v.length) {
+      return "Locales must not repeat.";
+    }
     return null;
   },
   localeRoutingMode: oneOf("prefix_optional", "cookie_header"),
@@ -346,9 +373,12 @@ export function validateTaxonomyBasePair(
   tagBase: string,
   panelSlug: string,
 ): string | null {
-  if (categoryBase === tagBase) return "Category base and tag base must be different.";
-  if (categoryBase === panelSlug || tagBase === panelSlug)
+  if (categoryBase === tagBase) {
+    return "Category base and tag base must be different.";
+  }
+  if (categoryBase === panelSlug || tagBase === panelSlug) {
     return "Taxonomy bases must differ from the panel slug.";
+  }
   return null;
 }
 
@@ -375,18 +405,25 @@ export function validateSettingsPatch(input: unknown): SettingsPatchResult {
     }
     const name = key as keyof Settings;
     const error = SETTING_VALIDATORS[name](value);
-    if (error) errors[name] = error;
-    else patch[name] = value;
+    if (error) {
+      errors[name] = error;
+    } else {
+      patch[name] = value;
+    }
   }
   const defaultLocale = patch.defaultLocale;
   const enabledLocales = patch.enabledLocales;
   if (typeof defaultLocale === "string" && Array.isArray(enabledLocales)) {
     const crossError = validateEnabledLocalesIncludesDefault(defaultLocale, enabledLocales);
-    if (crossError) errors.enabledLocales = crossError;
+    if (crossError) {
+      errors.enabledLocales = crossError;
+    }
   }
   if (typeof patch.categoryBase === "string" && typeof patch.tagBase === "string") {
     const pairError = validateTaxonomyBasePair(patch.categoryBase, patch.tagBase, "");
-    if (pairError) errors.categoryBase = pairError;
+    if (pairError) {
+      errors.categoryBase = pairError;
+    }
   }
   return { patch: patch as Partial<Settings>, errors };
 }
@@ -400,7 +437,11 @@ export type SettingsRisk = "site_url_change" | "host_mode_allow_any";
  */
 export function settingsRisks(current: Settings, patch: Partial<Settings>): SettingsRisk[] {
   const risks: SettingsRisk[] = [];
-  if (patch.siteUrl !== undefined && patch.siteUrl !== current.siteUrl) risks.push("site_url_change");
-  if (patch.hostMode === "allow_any" && current.hostMode !== "allow_any") risks.push("host_mode_allow_any");
+  if (patch.siteUrl !== undefined && patch.siteUrl !== current.siteUrl) {
+    risks.push("site_url_change");
+  }
+  if (patch.hostMode === "allow_any" && current.hostMode !== "allow_any") {
+    risks.push("host_mode_allow_any");
+  }
   return risks;
 }

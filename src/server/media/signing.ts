@@ -40,10 +40,16 @@ export function verifyAttachmentKey(
   key: string | null | undefined,
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): boolean {
-  if (!key) return false;
+  if (!key) {
+    return false;
+  }
   const dot = key.indexOf(".");
-  if (dot <= 0) return false;
+  if (dot <= 0) {
+    return false;
+  }
   const exp = Number(key.slice(0, dot));
-  if (!Number.isInteger(exp) || exp <= nowSeconds) return false;
+  if (!Number.isInteger(exp) || exp <= nowSeconds) {
+    return false;
+  }
   return safeEqualHex(hmacHex(secret, `${mediaId}.${exp}`), key.slice(dot + 1));
 }

@@ -34,12 +34,16 @@ const json = (body: unknown, status = 200): Response =>
 
 async function requireUploader(req: Request, deps: UploadHandlerDeps): Promise<string> {
   const session = await findSession(deps.db, "users", readCookie(req, SESSION_COOKIE.users));
-  if (!session) throw Object.assign(new Error("Authentication required"), { status: 401 });
-  if (!safeEqual(req.headers.get("x-csrf-token") ?? "", session.csrfToken))
+  if (!session) {
+    throw Object.assign(new Error("Authentication required"), { status: 401 });
+  }
+  if (!safeEqual(req.headers.get("x-csrf-token") ?? "", session.csrfToken)) {
     throw Object.assign(new Error("Invalid CSRF token"), { status: 403 });
+  }
   const grants = await loadGrants(deps.db, session.ownerId);
-  if (!hasGrant(grants, "media:upload"))
+  if (!hasGrant(grants, "media:upload")) {
     throw Object.assign(new Error("Missing grant: media:upload"), { status: 403 });
+  }
   return session.ownerId;
 }
 
@@ -56,7 +60,9 @@ function errorResponse(error: unknown): Response {
 export function createUploadHandler(deps: UploadHandlerDeps) {
   return async (req: Request): Promise<Response | null> => {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith("/api/upload/")) return null;
+    if (!url.pathname.startsWith("/api/upload/")) {
+      return null;
+    }
     try {
       const uploaderId = await requireUploader(req, deps);
       const settings = await deps.settings.get();

@@ -279,7 +279,9 @@ async function freshTicketCode(db: Db): Promise<string> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const code = randomBytes(16).toString("hex");
     const [taken] = await db.sql`SELECT id FROM tickets WHERE code = ${code}`;
-    if (!taken) return code;
+    if (!taken) {
+      return code;
+    }
   }
   throw new RpcError(RPC_ERRORS.internal, "Could not allocate a ticket code");
 }
@@ -294,10 +296,11 @@ export const eventMethods: RpcRegistry = {
       const limit = int(p, "limit", 1, 100, 20);
       const cursor = decodePageCursor(optStr(p, "cursor", 512), t);
       const audience = optStr(p, "audience", 16);
-      if (audience !== null && audience !== "public" && audience !== "alumni")
+      if (audience !== null && audience !== "public" && audience !== "alumni") {
         throw new RpcError(RPC_ERRORS.invalidParams, t.translate(EVENT_STRINGS.invalidAudience), {
           field: "audience",
         });
+      }
       const where = dbWhere(ctx.db, audience, cursor);
       const rows = await ctx.db.sql`${EVENT_SELECT(ctx.db)} ${where}
         ORDER BY e.starts_at ASC, e.id ASC LIMIT ${limit + 1}`;
@@ -321,7 +324,9 @@ export const eventMethods: RpcRegistry = {
       const rows = await ctx.db
         .sql`${EVENT_SELECT(ctx.db)} WHERE e.slug = ${slug} AND e.status IN ('published', 'closed')`;
       const row = rows[0] as Record<string, unknown> | undefined;
-      if (!row) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
+      if (!row) {
+        throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
+      }
       const event = toEvent(row);
       event.tiers = await loadTiers(ctx.db, event.id);
       return event;
@@ -352,7 +357,9 @@ export const eventMethods: RpcRegistry = {
     async handler(p, ctx) {
       const t = await moduleTranslator(ctx, p, "events", FALLBACKS);
       const session = ctx.session;
-      if (!session) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!session) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const ownerId = session.ownerId;
       const userId = session.scope === "users" ? ownerId : null;
       const memberId = session.scope === "members" ? ownerId : null;
@@ -360,35 +367,46 @@ export const eventMethods: RpcRegistry = {
       const tierId = optStr(p, "tierId", 36);
       const [event] = await ctx.db
         .sql`SELECT id, slug, title, status, audience, capacity FROM events WHERE id = ${eventId}`;
-      if (!event) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
-      if (event.status !== "published")
+      if (!event) {
+        throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
+      }
+      if (event.status !== "published") {
         throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.eventNotOpen));
+      }
       if (event.audience === "alumni") {
         const [alumnus] = await ctx.db.sql`SELECT is_verified_alumni FROM users WHERE id = ${ownerId}`;
         const isAlumnus =
           session.scope === "users" &&
           alumnus !== undefined &&
           Number((alumnus as Record<string, unknown>).is_verified_alumni) === 1;
-        if (!isAlumnus) throw new RpcError(RPC_ERRORS.forbidden, t.translate(EVENT_STRINGS.alumniOnly));
+        if (!isAlumnus) {
+          throw new RpcError(RPC_ERRORS.forbidden, t.translate(EVENT_STRINGS.alumniOnly));
+        }
       }
       const [duplicate] = await ctx.db.sql`SELECT id FROM tickets
         WHERE event_id = ${eventId} AND status <> 'revoked'
           AND ${userId !== null ? ctx.db.sql`user_id = ${userId}` : ctx.db.sql`member_id = ${memberId}`}`;
-      if (duplicate) throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.alreadyRegistered));
+      if (duplicate) {
+        throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.alreadyRegistered));
+      }
       if (
         toNumber(event.capacity) <= 0 ||
         (await countLiveTickets(ctx.db, eventId, null)) >= toNumber(event.capacity)
-      )
+      ) {
         throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.eventFull));
+      }
       if (tierId !== null) {
         const [tier] = await ctx.db.sql`SELECT id, quantity FROM ticket_tiers
           WHERE id = ${tierId} AND event_id = ${eventId}`;
-        if (!tier) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.tierNotFound));
+        if (!tier) {
+          throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.tierNotFound));
+        }
         if (
           tier.quantity !== null &&
           (await countLiveTickets(ctx.db, eventId, tierId)) >= toNumber(tier.quantity)
-        )
+        ) {
           throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.tierSoldOut));
+        }
       }
       const code = await freshTicketCode(ctx.db);
       const sig = signTicketCode(ctx.config.appSecret, code, eventId);
@@ -408,30 +426,38 @@ export const eventMethods: RpcRegistry = {
         // The atomic guard refused the insert. Re-read to explain why —
         // diagnosis only; the decision was already made by the statement.
         const [eventNow] = await ctx.db.sql`SELECT status, capacity FROM events WHERE id = ${eventId}`;
-        if (!eventNow) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
-        if (String((eventNow as Record<string, unknown>).status) !== "published")
+        if (!eventNow) {
+          throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.eventNotFound));
+        }
+        if (String((eventNow as Record<string, unknown>).status) !== "published") {
           throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.eventNotOpen));
+        }
         const [duplicateNow] = await ctx.db.sql`SELECT id FROM tickets
           WHERE event_id = ${eventId} AND status <> 'revoked'
             AND ${userId !== null ? ctx.db.sql`user_id = ${userId}` : ctx.db.sql`member_id = ${memberId}`}`;
-        if (duplicateNow)
+        if (duplicateNow) {
           throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.alreadyRegistered));
+        }
         if (
           toNumber((eventNow as Record<string, unknown>).capacity) <= 0 ||
           (await countLiveTickets(ctx.db, eventId, null)) >=
             toNumber((eventNow as Record<string, unknown>).capacity)
-        )
+        ) {
           throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.eventFull));
+        }
         if (tierId !== null) {
           const [tierNow] = await ctx.db.sql`SELECT id, quantity FROM ticket_tiers
             WHERE id = ${tierId} AND event_id = ${eventId}`;
-          if (!tierNow) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.tierNotFound));
+          if (!tierNow) {
+            throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.tierNotFound));
+          }
           if (
             (tierNow as Record<string, unknown>).quantity !== null &&
             (await countLiveTickets(ctx.db, eventId, tierId)) >=
               toNumber((tierNow as Record<string, unknown>).quantity)
-          )
+          ) {
             throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.tierSoldOut));
+          }
         }
         throw new RpcError(RPC_ERRORS.internal, "Could not register for this event");
       }
@@ -466,20 +492,26 @@ export const eventMethods: RpcRegistry = {
       const actor = ctx.session?.ownerId ?? "";
       const code = str(p, "code", 32);
       const sig = str(p, "sig", 64);
-      if (!/^[0-9a-f]{64}$/.test(sig))
+      if (!/^[0-9a-f]{64}$/.test(sig)) {
         throw new RpcError(RPC_ERRORS.invalidParams, t.translate(EVENT_STRINGS.invalidSigFormat), {
           field: "sig",
         });
+      }
       const [ticket] = await ctx.db.sql`
         SELECT t.*, e.title AS event_title FROM tickets t JOIN events e ON e.id = t.event_id
         WHERE t.code = ${code}`;
-      if (!ticket) throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.ticketNotFound));
-      if (!verifyTicketSignature(ctx.config.appSecret, code, String(ticket.event_id), sig))
+      if (!ticket) {
+        throw new RpcError(RPC_ERRORS.notFound, t.translate(EVENT_STRINGS.ticketNotFound));
+      }
+      if (!verifyTicketSignature(ctx.config.appSecret, code, String(ticket.event_id), sig)) {
         throw new RpcError(RPC_ERRORS.forbidden, t.translate(EVENT_STRINGS.invalidSignature));
-      if (ticket.status === "revoked")
+      }
+      if (ticket.status === "revoked") {
         throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.ticketRevoked));
-      if (ticket.status === "checked_in")
+      }
+      if (ticket.status === "checked_in") {
         throw new RpcError(RPC_ERRORS.conflict, t.translate(EVENT_STRINGS.ticketCheckedIn));
+      }
       const now = toDbTime(new Date());
       await ctx.db.sql`UPDATE tickets SET status = 'checked_in', checked_in_at = ${now},
         checked_in_by = ${actor} WHERE id = ${ticket.id}`;
@@ -512,11 +544,12 @@ export const eventMethods: RpcRegistry = {
       const [ticket] = await ctx.db.sql`
         SELECT t.*, e.title AS event_title FROM tickets t JOIN events e ON e.id = t.event_id
         WHERE t.code = ${code}`;
-      if (!ticket)
+      if (!ticket) {
         return { valid: false, reason: "not_found", code, eventId: null, eventTitle: null, status: null };
+      }
       const eventId = String(ticket.event_id);
       const eventTitle = String(ticket.event_title);
-      if (!/^[0-9a-f]{64}$/.test(sig) || !verifyTicketSignature(ctx.config.appSecret, code, eventId, sig))
+      if (!/^[0-9a-f]{64}$/.test(sig) || !verifyTicketSignature(ctx.config.appSecret, code, eventId, sig)) {
         return {
           valid: false,
           reason: "bad_signature",
@@ -525,6 +558,7 @@ export const eventMethods: RpcRegistry = {
           eventTitle,
           status: String(ticket.status),
         };
+      }
       const status = String(ticket.status);
       return {
         valid: status === "valid",

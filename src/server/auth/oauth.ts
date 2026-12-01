@@ -47,7 +47,9 @@ export async function getOAuthClient(db: Db, clientId: string): Promise<OAuthCli
     SELECT id, name, client_type, redirect_uris, grant_types, scopes, is_trusted
     FROM oauth_clients WHERE id = ${clientId}`;
   const r = rows[0];
-  if (!r) return null;
+  if (!r) {
+    return null;
+  }
   return {
     id: String(r.id),
     name: String(r.name),
@@ -97,7 +99,9 @@ export async function verifyClientSecret(db: Db, clientId: string, secret: strin
   const rows: { secret_hash: string | null; client_type: string }[] = await db.sql`
     SELECT secret_hash, client_type FROM oauth_clients WHERE id = ${clientId}`;
   const row = rows[0];
-  if (row?.client_type !== "confidential") return false;
+  if (row?.client_type !== "confidential") {
+    return false;
+  }
   return verifyPassword(secret, row.secret_hash);
 }
 
@@ -110,8 +114,12 @@ export function scopesAllowed(client: OAuthClient, requested: string[]): boolean
 
 /** PKCE code-challenge verification (S256 or plain). */
 export function verifyPkce(method: string, challenge: string, verifier: string): boolean {
-  if (method === "plain") return verifier === challenge;
-  if (method !== "S256") return false;
+  if (method === "plain") {
+    return verifier === challenge;
+  }
+  if (method !== "S256") {
+    return false;
+  }
   const digest = new Bun.CryptoHasher("sha256").update(verifier).digest("base64");
   return digest.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") === challenge;
 }
@@ -142,9 +150,12 @@ export async function issueAuthorizationCode(
     codeChallengeMethod: string | null;
   },
 ): Promise<AuthorizationCode> {
-  if (!client.redirectUris.includes(input.redirectUri))
+  if (!client.redirectUris.includes(input.redirectUri)) {
     throw new Error("redirect_uri is not registered for this client.");
-  if (!scopesAllowed(client, input.scopes)) throw new Error("Requested scopes are not allowed.");
+  }
+  if (!scopesAllowed(client, input.scopes)) {
+    throw new Error("Requested scopes are not allowed.");
+  }
   const code = randomToken();
   const expiresAt = new Date(Date.now() + OAUTH_TTL.codeMs);
   const userId = input.scope === "users" ? input.ownerId : null;
@@ -203,7 +214,9 @@ export async function exchangeAuthorizationCode(
   redirectUri: string,
 ): Promise<TokenPair | null> {
   const client = await getOAuthClient(db, clientId);
-  if (!client?.redirectUris.includes(redirectUri)) return null;
+  if (!client?.redirectUris.includes(redirectUri)) {
+    return null;
+  }
   const now = toDbTime(new Date());
   const rows: {
     user_id: string | null;
@@ -214,10 +227,14 @@ export async function exchangeAuthorizationCode(
       WHERE token_hash = ${sha256Hex(code)} AND token_kind = 'auth_code' AND client_id = ${clientId}
       AND revoked_at IS NULL AND expires_at > ${now}`;
   const row = rows[0];
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   if (row.code_challenge) {
     const [method = "S256", challenge = ""] = row.code_challenge.split(":");
-    if (!codeVerifier || !verifyPkce(method, challenge, codeVerifier)) return null;
+    if (!codeVerifier || !verifyPkce(method, challenge, codeVerifier)) {
+      return null;
+    }
   }
   const scope: SessionScope = row.user_id !== null ? "users" : "members";
   const ownerId = (row.user_id ?? row.member_id) as string;
@@ -245,10 +262,18 @@ export async function clientCredentialsToken(
   requestedScopes: string[],
 ): Promise<TokenPair | null> {
   const client = await getOAuthClient(db, clientId);
-  if (client?.clientType !== "confidential") return null;
-  if (!client.grantTypes.includes("client_credentials")) return null;
-  if (!(await verifyClientSecret(db, clientId, secret))) return null;
-  if (!scopesAllowed(client, requestedScopes)) return null;
+  if (client?.clientType !== "confidential") {
+    return null;
+  }
+  if (!client.grantTypes.includes("client_credentials")) {
+    return null;
+  }
+  if (!(await verifyClientSecret(db, clientId, secret))) {
+    return null;
+  }
+  if (!scopesAllowed(client, requestedScopes)) {
+    return null;
+  }
   const access = await storeToken(db, "access", clientId, "users", null, requestedScopes, OAUTH_TTL.accessMs);
   return {
     accessToken: access.token,
@@ -284,7 +309,9 @@ export async function exchangeRefreshToken(
       WHERE token_hash = ${sha256Hex(refreshToken)} AND token_kind = 'refresh' AND client_id = ${clientId}
       AND revoked_at IS NULL AND expires_at > ${now}`;
   const row = rows[0];
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   const scope: SessionScope = row.user_id !== null ? "users" : "members";
   const ownerId = (row.user_id ?? row.member_id) as string;
   const scopes = row.scopes.split(",").filter(Boolean);
@@ -312,7 +339,9 @@ export async function introspectAccessToken(db: Db, token: string): Promise<Acce
   }[] = await db.sql`SELECT client_id, user_id, member_id, scopes, expires_at FROM oauth_tokens
       WHERE token_hash = ${sha256Hex(token)} AND token_kind = 'access' AND revoked_at IS NULL AND expires_at > ${now}`;
   const row = rows[0];
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   const scope: SessionScope | null =
     row.user_id !== null ? "users" : row.member_id !== null ? "members" : null;
   return {

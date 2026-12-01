@@ -28,10 +28,14 @@ export interface Config {
  * @throws on malformed values.
  */
 export function parseListen(value: string): Listen {
-  if (value.startsWith("unix:")) return { kind: "unix", path: value.slice(5) };
+  if (value.startsWith("unix:")) {
+    return { kind: "unix", path: value.slice(5) };
+  }
   const match = /^(?:(.+):)?(\d{1,5})$/.exec(value);
   const port = Number(match?.[2]);
-  if (!match || port < 1 || port > 65535) throw new Error(`Invalid LISTEN value: ${value}`);
+  if (!match || port < 1 || port > 65535) {
+    throw new Error(`Invalid LISTEN value: ${value}`);
+  }
   return { kind: "tcp", hostname: match[1] ?? "127.0.0.1", port };
 }
 
@@ -45,7 +49,9 @@ export const TEST_APP_SECRET = "test-only-secret-change-me-please-000";
  * @returns e.g. `0.1.0-a1b2c3d4e5f6`.
  */
 export function stableBuildId(version: string, override?: string): string {
-  if (override && override.length > 0) return override;
+  if (override && override.length > 0) {
+    return override;
+  }
   return `${version}-${createHash("sha256").update(version).digest("hex").slice(0, 12)}`;
 }
 
@@ -78,7 +84,9 @@ export function stableBuildId(version: string, override?: string): string {
 export function resolveDatabaseUrl(env: Record<string, string | undefined>): string {
   for (const key of ["DATABASE_URL", "POSTGRES_URL_NON_POOLING", "POSTGRES_URL"] as const) {
     const value = env[key]?.trim();
-    if (value) return value;
+    if (value) {
+      return value;
+    }
   }
   return "sqlite://storage/alumnigrad.db";
 }
@@ -94,7 +102,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const mode =
     env.NODE_ENV === "production" ? "production" : env.NODE_ENV === "test" ? "test" : "development";
   const appSecret = env.APP_SECRET ?? (mode === "test" ? TEST_APP_SECRET : "");
-  if (appSecret.length < 32) throw new Error("APP_SECRET must be set to at least 32 characters.");
+  if (appSecret.length < 32) {
+    throw new Error("APP_SECRET must be set to at least 32 characters.");
+  }
   return {
     env: mode,
     databaseUrl: resolveDatabaseUrl(env),

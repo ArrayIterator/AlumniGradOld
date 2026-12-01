@@ -38,40 +38,59 @@ const reject = (message: string, status: number): Response =>
 export function createForumStreamHandler(deps: AppServices) {
   return async (req: Request): Promise<Response | null> => {
     const url = new URL(req.url);
-    if (url.pathname !== "/api/forum/stream") return null;
-    if (req.method !== "GET") return reject("Method not allowed", 405);
+    if (url.pathname !== "/api/forum/stream") {
+      return null;
+    }
+    if (req.method !== "GET") {
+      return reject("Method not allowed", 405);
+    }
     const { db, settings } = deps;
     // Resolve the site URL for this request: an unconfigured site is global,
     // so the origin check compares against the request's own origin.
     const site = resolveSiteForRequest(await settings.get(), req, deps.config.trustProxy);
 
-    if (!(await settings.modules()).forum) return reject("Module disabled: forum", 503);
+    if (!(await settings.modules()).forum) {
+      return reject("Module disabled: forum", 503);
+    }
 
     const origin = req.headers.get("origin");
-    if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin)
+    if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin) {
       return reject("Cross-origin request rejected", 403);
+    }
 
     // Dual-scope auth, users first — mirrors the `auth: "any"` RPC rule.
     const userSession = await findSession(db, "users", readCookie(req, SESSION_COOKIE.users));
     const memberSession = userSession
       ? null
       : await findSession(db, "members", readCookie(req, SESSION_COOKIE.members));
-    if (!userSession && !memberSession) return reject("Authentication required", 401);
-    if (memberSession) return reject("Members cannot read the forum", 403);
+    if (!userSession && !memberSession) {
+      return reject("Authentication required", 401);
+    }
+    if (memberSession) {
+      return reject("Members cannot read the forum", 403);
+    }
     const session = userSession;
-    if (!session) return reject("Authentication required", 401);
+    if (!session) {
+      return reject("Authentication required", 401);
+    }
     const grants = await loadGrants(db, session.ownerId);
-    if (!hasGrant(grants, "forum:read")) return reject("Missing grant: forum:read", 403);
+    if (!hasGrant(grants, "forum:read")) {
+      return reject("Missing grant: forum:read", 403);
+    }
 
     const threadId = url.searchParams.get("threadId");
     const categoryId = url.searchParams.get("categoryId");
     if (threadId !== null) {
       const [thread] = await db.sql`SELECT id FROM forum_threads WHERE id = ${threadId}`;
-      if (!thread) return reject("Thread not found", 404);
+      if (!thread) {
+        return reject("Thread not found", 404);
+      }
     }
     if (categoryId !== null) {
       const [category] = await db.sql`SELECT id FROM forum_categories WHERE id = ${categoryId}`;
-      if (!category) return reject("Forum category not found", 404);
+      if (!category) {
+        return reject("Forum category not found", 404);
+      }
     }
 
     const lastEventHeader = req.headers.get("last-event-id");
@@ -86,7 +105,9 @@ export function createForumStreamHandler(deps: AppServices) {
       start(controller) {
         let closed = false;
         const send = (event: ForumStreamEvent): void => {
-          if (closed) return;
+          if (closed) {
+            return;
+          }
           try {
             controller.enqueue(encoder.encode(encodeForumEvent(event)));
           } catch {
@@ -115,8 +136,9 @@ export function createForumStreamHandler(deps: AppServices) {
         });
         for (const event of resumeFrom === null
           ? []
-          : forumHub.replaySince(resumeFrom, { threadId, categoryId }))
+          : forumHub.replaySince(resumeFrom, { threadId, categoryId })) {
           send(event);
+        }
         const onAbort = (): void => {
           closed = true;
           unsubscribe();
@@ -153,7 +175,9 @@ export function createForumStreamHandler(deps: AppServices) {
 function readCookie(req: Request, name: string): string | undefined {
   for (const part of req.headers.get("cookie")?.split(";") ?? []) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) {
+      return decodeURIComponent(rest.join("="));
+    }
   }
   return undefined;
 }

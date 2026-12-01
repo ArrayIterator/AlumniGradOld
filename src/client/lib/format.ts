@@ -46,7 +46,9 @@ export function formatDateTime(
   input: DisplayTimezone = {},
   locale = "id-ID",
 ): string {
-  if (iso === null || iso === undefined || iso.length === 0) return "—";
+  if (iso === null || iso === undefined || iso.length === 0) {
+    return "—";
+  }
   try {
     return formatInTimezone(iso, displayTimezone(input), locale);
   } catch {
@@ -66,11 +68,17 @@ export function formatDate(
   input: DisplayTimezone = {},
   locale = "id-ID",
 ): string {
-  if (iso === null || iso === undefined || iso.length === 0) return "—";
+  if (iso === null || iso === undefined || iso.length === 0) {
+    return "—";
+  }
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
   const zone = displayTimezone(input);
-  if (!isValidTimezone(zone)) return "—";
+  if (!isValidTimezone(zone)) {
+    return "—";
+  }
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: zone }).format(date);
 }
 

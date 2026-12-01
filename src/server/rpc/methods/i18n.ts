@@ -58,8 +58,9 @@ function toRow(r: Record<string, unknown>): TranslationRow {
 
 function localeParam(p: P, ctx: RpcContext, fallback?: string): string {
   const value = p.locale === undefined ? (fallback ?? ctx.site.defaultLocale) : str(p, "locale", 5);
-  if (!LOCALE_PATTERN.test(value))
+  if (!LOCALE_PATTERN.test(value)) {
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: locale", { field: "locale" });
+  }
   return value;
 }
 
@@ -104,7 +105,9 @@ async function themeSources(ctx: RpcContext): Promise<Record<string, string>> {
   const sources: Record<string, string> = {};
   const readDir = async (sub: string, prefix: string) => {
     for (const file of await readdir(join(dir, sub)).catch(() => [] as string[])) {
-      if (!file.endsWith(".hbs")) continue;
+      if (!file.endsWith(".hbs")) {
+        continue;
+      }
       const name = file.slice(0, -4);
       sources[`${prefix}${name}`] = await Bun.file(join(dir, sub, file)).text();
     }
@@ -120,35 +123,41 @@ export const i18nMethods: RpcRegistry = {
     auth: "public",
     async handler(p, ctx) {
       const locale = localeParam(p, ctx);
-      if (!ctx.site.enabledLocales.includes(locale))
+      if (!ctx.site.enabledLocales.includes(locale)) {
         throw new RpcError(RPC_ERRORS.invalidParams, `Locale "${locale}" is not enabled`, {
           field: "locale",
         });
+      }
       const timezone = p.timezone === undefined ? null : str(p, "timezone", 64);
-      if (timezone !== null && !isValidTimezone(timezone))
+      if (timezone !== null && !isValidTimezone(timezone)) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: timezone", { field: "timezone" });
+      }
       // Persist for a signed-in caller (users first, then members); anonymous
       // visitors get the validated choice back and the client stores it.
       // Values are bound parameters, never interpolated SQL.
       let persisted = false;
       for (const scope of ["users", "members"] as const satisfies readonly SessionScope[]) {
         const session = await findSession(ctx.db, scope, readCookie(ctx.req, SESSION_COOKIE[scope]));
-        if (!session) continue;
+        if (!session) {
+          continue;
+        }
         const now = toDbTime(new Date());
         if (scope === "users") {
-          if (timezone !== null)
+          if (timezone !== null) {
             await ctx.db
               .sql`UPDATE users SET preferred_locale = ${locale}, timezone = ${timezone}, updated_at = ${now} WHERE id = ${session.ownerId}`;
-          else
+          } else {
             await ctx.db
               .sql`UPDATE users SET preferred_locale = ${locale}, updated_at = ${now} WHERE id = ${session.ownerId}`;
+          }
         } else {
-          if (timezone !== null)
+          if (timezone !== null) {
             await ctx.db
               .sql`UPDATE members SET preferred_locale = ${locale}, timezone = ${timezone}, updated_at = ${now} WHERE id = ${session.ownerId}`;
-          else
+          } else {
             await ctx.db
               .sql`UPDATE members SET preferred_locale = ${locale}, updated_at = ${now} WHERE id = ${session.ownerId}`;
+          }
         }
         persisted = true;
         break;
@@ -243,10 +252,11 @@ export const i18nMethods: RpcRegistry = {
     grant: "translation:update",
     async handler(p, ctx) {
       const locale = localeParam(p, ctx);
-      if (!ctx.site.enabledLocales.includes(locale))
+      if (!ctx.site.enabledLocales.includes(locale)) {
         throw new RpcError(RPC_ERRORS.invalidParams, `Locale "${locale}" is not enabled`, {
           field: "locale",
         });
+      }
       const domain = domainParam(p);
       const context = contextParam(p);
       const sourceKey = str(p, "sourceKey", 500);
@@ -297,7 +307,9 @@ export const i18nMethods: RpcRegistry = {
       const context = contextParam(p);
       const sourceKey = str(p, "sourceKey", 500);
       const existing = await findRow(ctx.db, locale, domain, context, sourceKey);
-      if (!existing) throw new RpcError(RPC_ERRORS.notFound, "Translation not found");
+      if (!existing) {
+        throw new RpcError(RPC_ERRORS.notFound, "Translation not found");
+      }
       await ctx.db
         .sql`UPDATE translations SET value = default_value, is_override = 0, updated_at = ${toDbTime(new Date())}
         WHERE locale = ${locale} AND domain = ${domain} AND context = ${context} AND source_key = ${sourceKey}`;
@@ -320,12 +332,13 @@ export const i18nMethods: RpcRegistry = {
       const locale = localeParam(p, ctx);
       const domain = p.domain === undefined ? null : domainParam(p);
       const confirmed = bool(p, "confirm", false);
-      if (!confirmed)
+      if (!confirmed) {
         throw new RpcError(
           RPC_ERRORS.confirmationRequired,
           "Resetting overrides needs explicit confirmation",
           { risks: ["translation_reset_all"] },
         );
+      }
       const where = domain
         ? ctx.db.sql`WHERE locale = ${locale} AND domain = ${domain}`
         : ctx.db.sql`WHERE locale = ${locale}`;

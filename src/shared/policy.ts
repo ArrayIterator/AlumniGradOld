@@ -18,10 +18,16 @@ export function resolveSchemePolicy(
   fallback: ColorScheme,
   prefersDark: boolean,
 ): "dark" | "light" {
-  if (policy === "dark_only") return "dark";
-  if (policy === "light_only") return "light";
+  if (policy === "dark_only") {
+    return "dark";
+  }
+  if (policy === "light_only") {
+    return "light";
+  }
   const pick = user === "system" ? fallback : user;
-  if (pick === "system") return prefersDark ? "dark" : "light";
+  if (pick === "system") {
+    return prefersDark ? "dark" : "light";
+  }
   return pick;
 }
 
@@ -63,9 +69,12 @@ export const RESERVED_SLUGS: readonly string[] = [
  * @returns an error message, or `null` when valid.
  */
 export function validatePanelSlug(slug: string): string | null {
-  if (!PANEL_SLUG_PATTERN.test(slug))
+  if (!PANEL_SLUG_PATTERN.test(slug)) {
     return "3–32 chars: lowercase letters, digits and single hyphens (no leading/trailing hyphen).";
-  if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is a reserved system route.`;
+  }
+  if (RESERVED_SLUGS.includes(slug)) {
+    return `"${slug}" is a reserved system route.`;
+  }
   return null;
 }
 
@@ -116,9 +125,12 @@ export const TAXONOMY_BASE_RESERVED: readonly string[] = [
  * @returns an error message, or `null` when valid.
  */
 export function validateTaxonomyBase(slug: string): string | null {
-  if (!TAXONOMY_BASE_PATTERN.test(slug))
+  if (!TAXONOMY_BASE_PATTERN.test(slug)) {
     return "2–32 chars: lowercase letters, digits and single hyphens (no leading/trailing hyphen).";
-  if (TAXONOMY_BASE_RESERVED.includes(slug)) return `"${slug}" is a reserved system route.`;
+  }
+  if (TAXONOMY_BASE_RESERVED.includes(slug)) {
+    return `"${slug}" is a reserved system route.`;
+  }
   return null;
 }
 
@@ -135,10 +147,12 @@ export const ARGON2ID_POLICY = {
  * @returns an error message, or `null` when acceptable.
  */
 export function validateArgon2id(memoryKib: number, parallelism: number): string | null {
-  if (!Number.isInteger(memoryKib) || memoryKib < ARGON2ID_POLICY.minMemoryKib)
+  if (!Number.isInteger(memoryKib) || memoryKib < ARGON2ID_POLICY.minMemoryKib) {
     return `Memory must be an integer ≥ ${ARGON2ID_POLICY.minMemoryKib} KiB.`;
-  if (!Number.isInteger(parallelism) || parallelism < ARGON2ID_POLICY.minParallelism)
+  }
+  if (!Number.isInteger(parallelism) || parallelism < ARGON2ID_POLICY.minParallelism) {
     return `Parallelism must be an integer ≥ ${ARGON2ID_POLICY.minParallelism}.`;
+  }
   return null;
 }
 
@@ -157,7 +171,9 @@ export function isReadOnlySelect(sql: string): boolean {
     .replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, " ")
     .trim()
     .replace(/;\s*$/, "");
-  if (!/^(select|with)\b/i.test(body) || body.includes(";")) return false;
+  if (!/^(select|with)\b/i.test(body) || body.includes(";")) {
+    return false;
+  }
   return !/\b(insert|update|delete|merge|drop|alter|create|truncate|grant|revoke|replace|attach|pragma|into)\b/i.test(
     body,
   );

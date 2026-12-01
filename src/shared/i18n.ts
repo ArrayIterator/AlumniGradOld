@@ -56,11 +56,15 @@ export const LOCALE_TO_COUNTRY: Readonly<Record<string, string>> = {
 export function localeToCountryCode(locale: string): string | null {
   const normalized = locale.trim().replace("_", "-");
   const exact = LOCALE_TO_COUNTRY[normalized] ?? LOCALE_TO_COUNTRY[normalized.toLowerCase()];
-  if (exact !== undefined) return exact;
+  if (exact !== undefined) {
+    return exact;
+  }
   const base = normalized.split("-")[0]?.toLowerCase();
   if (base !== undefined) {
     const byBase = LOCALE_TO_COUNTRY[base];
-    if (byBase !== undefined) return byBase;
+    if (byBase !== undefined) {
+      return byBase;
+    }
   }
   return null;
 }
@@ -72,7 +76,9 @@ export function localeToCountryCode(locale: string): string | null {
  */
 export function countryCodeToFlagEmoji(code: string): string {
   const upper = code.trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(upper)) return "";
+  if (!/^[A-Z]{2}$/.test(upper)) {
+    return "";
+  }
   const base = 0x1f1e6;
   return String.fromCodePoint(base + (upper.charCodeAt(0) - 65), base + (upper.charCodeAt(1) - 65));
 }

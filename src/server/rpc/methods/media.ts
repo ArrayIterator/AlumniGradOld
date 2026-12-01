@@ -68,7 +68,9 @@ export const mediaMethods: RpcRegistry = {
       const id = str(p, "id", 36);
       const ttl = int(p, "ttlSeconds", 60, 3600, 300);
       const media = await mediaRow(ctx.db, id);
-      if (!media) throw new RpcError(RPC_ERRORS.notFound, "Media not found");
+      if (!media) {
+        throw new RpcError(RPC_ERRORS.notFound, "Media not found");
+      }
       const key = signAttachmentKeyFor(ctx.config.appSecret, id, ttl);
       return { url: `/attachments/${String(media.storage_path)}?key=${key}`, expiresIn: ttl };
     },
@@ -80,13 +82,16 @@ export const mediaMethods: RpcRegistry = {
     async handler(p, ctx) {
       const id = str(p, "id", 36);
       const media = await mediaRow(ctx.db, id);
-      if (!media) throw new RpcError(RPC_ERRORS.notFound, "Media not found");
+      if (!media) {
+        throw new RpcError(RPC_ERRORS.notFound, "Media not found");
+      }
       const used = await ctx.db.sql`
         SELECT COUNT(*) AS n FROM articles WHERE cover_media_id = ${id}
         UNION ALL SELECT COUNT(*) FROM events WHERE cover_media_id = ${id}`;
       const inUse = (used as { n: unknown }[]).some((r) => toNumber(r.n) > 0);
-      if (inUse && !bool(p, "force", false))
+      if (inUse && !bool(p, "force", false)) {
         throw new RpcError(RPC_ERRORS.conflict, "Media is used as a cover; pass force to delete anyway");
+      }
       await ctx.db.sql`DELETE FROM media WHERE id = ${id}`;
       return { ok: true, storagePath: String(media.storage_path) };
     },

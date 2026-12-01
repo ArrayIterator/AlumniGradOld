@@ -75,8 +75,12 @@ export interface ForumStreamOptions {
  */
 export function subscribeForumStream(options: ForumStreamOptions): () => void {
   const query = new URLSearchParams();
-  if (options.threadId !== undefined) query.set("threadId", options.threadId);
-  if (options.categoryId !== undefined) query.set("categoryId", options.categoryId);
+  if (options.threadId !== undefined) {
+    query.set("threadId", options.threadId);
+  }
+  if (options.categoryId !== undefined) {
+    query.set("categoryId", options.categoryId);
+  }
   const suffix = query.size === 0 ? "" : `?${query.toString()}`;
   const Source = options.eventSourceImpl ?? EventSource;
   const source = new Source(`/api/forum/stream${suffix}`, { withCredentials: true });

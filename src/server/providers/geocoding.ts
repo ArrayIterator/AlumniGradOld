@@ -56,14 +56,16 @@ export interface GeocodeResult {
 export function dotPath(value: unknown, path: string): unknown {
   let current: unknown = value;
   for (const part of path.split(".")) {
-    if (current === null || typeof current !== "object") return undefined;
+    if (current === null || typeof current !== "object") {
+      return undefined;
+    }
     current = (current as Record<string, unknown>)[part];
   }
   return current;
 }
 
 /** Default `User-Agent` for the public Nominatim endpoint (required by its usage policy). */
-export const NOMINATIM_USER_AGENT = "AlumniGrad/0.1 (https://owlgraduation.example)";
+export const NOMINATIM_USER_AGENT = "AlumniGrad/0.1 (https://alumnigrad.example)";
 /** Minimum gap between Nominatim Public requests (1 request / second). */
 export const NOMINATIM_MIN_INTERVAL_MS = 1000;
 
@@ -90,19 +92,27 @@ export class Geocoder {
   ): Promise<GeocodeResult | null> {
     const providers = await listGeocodingProviders(db);
     const provider = providers.find((p) => p.isActive);
-    if (!provider) throw new Error("No active geocoding provider.");
+    if (!provider) {
+      throw new Error("No active geocoding provider.");
+    }
     const apiKey = provider.apiKeyEncrypted ? decrypt(provider.apiKeyEncrypted) : null;
-    if (provider.preset === "nominatim_public") await this.#throttleNominatim();
+    if (provider.preset === "nominatim_public") {
+      await this.#throttleNominatim();
+    }
     const { url, headers } = this.#buildRequest(provider, query, apiKey);
     const res = await fetch(url, { headers });
-    if (!res.ok) throw new Error(`Geocoding failed: ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw new Error(`Geocoding failed: ${res.status} ${res.statusText}`);
+    }
     const body = (await res.json()) as unknown;
     return this.#parseResult(provider, body);
   }
 
   async #throttleNominatim(): Promise<void> {
     const wait = NOMINATIM_MIN_INTERVAL_MS - (this.#now() - this.#lastCall);
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
     this.#lastCall = this.#now();
   }
 
@@ -135,7 +145,9 @@ export class Geocoder {
         };
       default: {
         const template = provider.endpoint ?? "";
-        if (!template.includes("{q}")) throw new Error("Custom geocoding provider needs a {q} URL template.");
+        if (!template.includes("{q}")) {
+          throw new Error("Custom geocoding provider needs a {q} URL template.");
+        }
         return { url: template.replaceAll("{q}", encoded), headers: {} };
       }
     }
@@ -144,7 +156,9 @@ export class Geocoder {
   #parseResult(provider: GeocodingProvider, body: unknown): GeocodeResult | null {
     if (provider.preset === "nominatim_public" || provider.preset === "nominatim_self") {
       const first = (body as { lat?: string; lon?: string; display_name?: string }[])[0];
-      if (!first) return null;
+      if (!first) {
+        return null;
+      }
       return { lat: Number(first.lat), lng: Number(first.lon), displayName: first.display_name ?? "" };
     }
     if (provider.preset === "google") {
@@ -156,7 +170,9 @@ export class Geocoder {
           }[];
         }
       ).results?.[0];
-      if (!first?.geometry?.location) return null;
+      if (!first?.geometry?.location) {
+        return null;
+      }
       return {
         lat: first.geometry.location.lat ?? 0,
         lng: first.geometry.location.lng ?? 0,
@@ -166,12 +182,16 @@ export class Geocoder {
     if (provider.preset === "mapbox") {
       const first = (body as { features?: { center?: [number, number]; place_name?: string }[] })
         .features?.[0];
-      if (!first?.center) return null;
+      if (!first?.center) {
+        return null;
+      }
       return { lat: first.center[1] ?? 0, lng: first.center[0] ?? 0, displayName: first.place_name ?? "" };
     }
     const lat = Number(dotPath(body, provider.latPath ?? "lat"));
     const lng = Number(dotPath(body, provider.lngPath ?? "lng"));
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+      return null;
+    }
     const displayName = dotPath(body, "display_name") ?? dotPath(body, "name");
     return { lat, lng, displayName: typeof displayName === "string" ? displayName : "" };
   }

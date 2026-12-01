@@ -84,9 +84,13 @@ export function isValidRrule(value: string): boolean {
  * @throws {RangeError} when the end precedes the start.
  */
 export function durationBetween(startsAt: string | null, endsAt: string | null): string | null {
-  if (startsAt === null || endsAt === null) return null;
+  if (startsAt === null || endsAt === null) {
+    return null;
+  }
   const ms = new Date(endsAt).getTime() - new Date(startsAt).getTime();
-  if (ms < 0) throw new RangeError("endsAt precedes startsAt");
+  if (ms < 0) {
+    throw new RangeError("endsAt precedes startsAt");
+  }
   const totalSeconds = Math.floor(ms / 1000);
   const duration: IsoDuration = {
     weeks: 0,
@@ -108,7 +112,9 @@ export function durationBetween(startsAt: string | null, endsAt: string | null):
  */
 export function zonedBasic(iso: string, timeZone: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
+  }
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -122,7 +128,9 @@ export function zonedBasic(iso: string, timeZone: string): string {
   const map = new Map(parts.map((p) => [p.type, p.value]));
   const read = (type: Intl.DateTimeFormatPartTypes): string => {
     const value = map.get(type);
-    if (value === undefined) throw new RangeError(`Intl omitted ${type} for ${timeZone}.`);
+    if (value === undefined) {
+      throw new RangeError(`Intl omitted ${type} for ${timeZone}.`);
+    }
     return value;
   };
   return `${read("year")}${read("month")}${read("day")}T${read("hour")}${read("minute")}${read("second")}`;
@@ -135,7 +143,9 @@ export function zonedBasic(iso: string, timeZone: string): string {
  */
 export function utcBasic(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
+  }
   return date
     .toISOString()
     .replace(/[-:]/g, "")
@@ -149,7 +159,9 @@ export function utcBasic(iso: string): string {
  * @returns the formatted wall time, or `null` when the instant is `null`.
  */
 export function formatLocal(iso: string | null, timeZone: string): string | null {
-  if (iso === null) return null;
+  if (iso === null) {
+    return null;
+  }
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -276,24 +288,28 @@ export async function createAgenda(
   timeZone: string,
   t?: Translator,
 ): Promise<AgendaItem> {
-  if (new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime())
+  if (new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime()) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       t?.translate(AGENDA_STRINGS.endsBeforeStart) ?? AGENDA_STRINGS.endsBeforeStart,
       { field: "endsAt" },
     );
-  if (input.rrule !== null && !isValidRrule(input.rrule))
+  }
+  if (input.rrule !== null && !isValidRrule(input.rrule)) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       t?.translate(AGENDA_STRINGS.invalidRrule) ?? AGENDA_STRINGS.invalidRrule,
       { field: "rrule" },
     );
+  }
   const id = newId();
   await db.sql`INSERT INTO agendas (id, title, kind, starts_at, ends_at, location, visibility, rrule)
     VALUES (${id}, ${input.title}, ${input.kind}, ${toDbTime(new Date(input.startsAt))},
     ${toDbTime(new Date(input.endsAt))}, ${input.location}, ${input.visibility}, ${input.rrule})`;
   const [row] = await db.sql`SELECT * FROM agendas WHERE id = ${id}`;
-  if (!row) throw new Error("Agenda entry vanished after create");
+  if (!row) {
+    throw new Error("Agenda entry vanished after create");
+  }
   return toItem(row as Record<string, unknown>, timeZone);
 }
 
@@ -333,7 +349,9 @@ export function toIcs(items: AgendaItem[], opts: IcsOptions): string {
     ...(opts.calendarName ? [`X-WR-CALNAME:${escapeIcsText(opts.calendarName)}`] : []),
   ];
   for (const item of items) {
-    if (item.startsAt === null || item.endsAt === null) continue;
+    if (item.startsAt === null || item.endsAt === null) {
+      continue;
+    }
     lines.push(
       "BEGIN:VEVENT",
       `UID:${item.id}@${opts.uidDomain}`,
@@ -342,8 +360,12 @@ export function toIcs(items: AgendaItem[], opts: IcsOptions): string {
       `DTEND;TZID=${opts.timeZone}:${zonedBasic(item.endsAt, opts.timeZone)}`,
       `SUMMARY:${escapeIcsText(item.title)}`,
     );
-    if (item.location) lines.push(`LOCATION:${escapeIcsText(item.location)}`);
-    if (item.rrule) lines.push(`RRULE:${item.rrule.replace(/^RRULE:/, "")}`);
+    if (item.location) {
+      lines.push(`LOCATION:${escapeIcsText(item.location)}`);
+    }
+    if (item.rrule) {
+      lines.push(`RRULE:${item.rrule.replace(/^RRULE:/, "")}`);
+    }
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

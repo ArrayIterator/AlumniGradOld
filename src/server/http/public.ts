@@ -179,13 +179,19 @@ export function resolveLocaleFromCookie(
   enabledLocales: readonly string[],
   defaultLocale: string,
 ): string {
-  if (!cookieHeader) return defaultLocale;
+  if (!cookieHeader) {
+    return defaultLocale;
+  }
   for (const part of cookieHeader.split(";")) {
     const [rawName, ...rest] = part.trim().split("=");
     const name = rawName?.trim();
-    if (name !== "locale" && name !== "alumnigrad_locale") continue;
+    if (name !== "locale" && name !== "alumnigrad_locale") {
+      continue;
+    }
     const value = decodeURIComponent(rest.join("=").trim());
-    if (enabledLocales.includes(value)) return value;
+    if (enabledLocales.includes(value)) {
+      return value;
+    }
   }
   return defaultLocale;
 }
@@ -202,7 +208,9 @@ export function resolveLocaleFromAcceptLanguage(
   enabledLocales: readonly string[],
   defaultLocale: string,
 ): string {
-  if (!header) return defaultLocale;
+  if (!header) {
+    return defaultLocale;
+  }
   const candidates = header
     .split(",")
     .map((part) => {
@@ -215,8 +223,12 @@ export function resolveLocaleFromAcceptLanguage(
     .sort((a, b) => b.q - a.q);
   for (const { tag } of candidates) {
     const base = tag.split("-")[0];
-    if (base !== undefined && enabledLocales.includes(base)) return base;
-    if (enabledLocales.includes(tag)) return tag;
+    if (base !== undefined && enabledLocales.includes(base)) {
+      return base;
+    }
+    if (enabledLocales.includes(tag)) {
+      return tag;
+    }
   }
   return defaultLocale;
 }
@@ -341,7 +353,9 @@ export function errorPage(req: PublicRequest, correlationId: string): PublicPage
 
 async function articlePage(req: PublicRequest, type: ArticleType, slug: string): Promise<PublicPage> {
   const article = await findPublic(req.db, type, slug);
-  if (!article) return notFound(req);
+  if (!article) {
+    return notFound(req);
+  }
   const related =
     type === "post"
       ? (await listPublic(req.db, "post", 4)).items.filter((a) => a.id !== article.id).slice(0, 3)
@@ -370,7 +384,9 @@ async function listPage(
 ) {
   const page = pageNumber(req.url);
   const { items, total } = await listPublic(req.db, type, PAGE_SIZE, (page - 1) * PAGE_SIZE);
-  if (page > 1 && items.length === 0) return notFound(req);
+  if (page > 1 && items.length === 0) {
+    return notFound(req);
+  }
   return render(
     req,
     view,
@@ -393,14 +409,18 @@ async function careersPage(req: PublicRequest): Promise<PublicPage> {
   // `listJobs` is keyset-paginated, so one call fetches the first `page`
   // windows and the requested window is sliced out, keeping the listing's
   // `?page=` links working. The page cap bounds that fetch (100 × 12 rows).
-  if (page > 100) return notFound(req);
+  if (page > 100) {
+    return notFound(req);
+  }
   const { items, total } = await listJobs(req.db, {
     status: "open",
     limit: PAGE_SIZE * page,
     locale: req.locale ?? DEFAULT_LOCALE,
   });
   const jobs = items.slice((page - 1) * PAGE_SIZE);
-  if (page > 1 && jobs.length === 0) return notFound(req);
+  if (page > 1 && jobs.length === 0) {
+    return notFound(req);
+  }
   return render(
     req,
     "archive",
@@ -450,8 +470,12 @@ async function careersPage(req: PublicRequest): Promise<PublicPage> {
 async function termPage(req: PublicRequest, taxonomy: Taxonomy, slug: string): Promise<PublicPage> {
   const page = pageNumber(req.url);
   const found = await listPublicByTerm(req.db, taxonomy, slug, PAGE_SIZE, (page - 1) * PAGE_SIZE);
-  if (!found) return notFound(req);
-  if (page > 1 && found.items.length === 0) return notFound(req);
+  if (!found) {
+    return notFound(req);
+  }
+  if (page > 1 && found.items.length === 0) {
+    return notFound(req);
+  }
   const kind = taxonomy === "category" ? "Category" : "Tag";
   return render(
     req,
@@ -501,7 +525,9 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
     locale: routing.locale,
     enabledLocales: routing.enabledLocales,
   };
-  if (routing.unknownLocale) return notFound(localized);
+  if (routing.unknownLocale) {
+    return notFound(localized);
+  }
 
   // Locale prefix as requested (`/en/...`), kept on 301 targets so a prefixed
   // old URL redirects to the prefixed new URL. Empty in `cookie_header` mode,
@@ -520,7 +546,9 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
 
   const parts = localized.url.pathname.split("/").filter(Boolean);
   const [first, second, extra] = parts;
-  if (extra !== undefined) return notFound(localized);
+  if (extra !== undefined) {
+    return notFound(localized);
+  }
 
   if (!first) {
     const [posts, announcements, events] = await Promise.all([
@@ -541,8 +569,10 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
       },
     );
   }
-  if ((first === "post" || first === "page") && second) return articlePage(localized, first, second);
-  if (first === "announcements")
+  if ((first === "post" || first === "page") && second) {
+    return articlePage(localized, first, second);
+  }
+  if (first === "announcements") {
     return second
       ? articlePage(localized, "announcement", second)
       : listPage(
@@ -552,14 +582,19 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
           "Announcements",
           `Official notices from ${site.siteName}.`,
         );
+  }
   // Retired `/archive/*` URLs serve no content: they 301 to their WordPress-style
   // equivalents. Bare `/archive` was the stories listing. A careers redirect
   // is only issued while the module is on — with it off the old URL 404s, as
   // the listing itself did. Any other `/archive/<slug>` never was a route.
   if (first === "archive") {
-    if (second === undefined || second === "stories") return redirect(`/${site.categoryBase}/stories`);
+    if (second === undefined || second === "stories") {
+      return redirect(`/${site.categoryBase}/stories`);
+    }
     if (second === "careers") {
-      if (!modules.careers) return notFound(localized);
+      if (!modules.careers) {
+        return notFound(localized);
+      }
       return redirect(`/${site.categoryBase}/careers`);
     }
     return notFound(localized);
@@ -570,8 +605,10 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
   // standalone routes (`/announcements`, `/events`, `/agenda`) and are not
   // categories; `/<categoryBase>` with no slug has no index page.
   if (first === site.categoryBase) {
-    if (second === undefined) return notFound(localized);
-    if (second === "stories")
+    if (second === undefined) {
+      return notFound(localized);
+    }
+    if (second === "stories") {
       return listPage(
         localized,
         "post",
@@ -579,8 +616,11 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
         "Stories",
         `News and stories from the ${site.siteShortName} community.`,
       );
+    }
     if (second === "careers") {
-      if (!modules.careers) return notFound(localized);
+      if (!modules.careers) {
+        return notFound(localized);
+      }
       return careersPage(localized);
     }
     return termPage(localized, "category", second);
@@ -588,7 +628,9 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
   // Tag listings resolve only against `terms` rows with `taxonomy = 'tag'`;
   // an unknown tag 404s — there is no free-text fallback.
   if (first === site.tagBase) {
-    if (second === undefined) return notFound(localized);
+    if (second === undefined) {
+      return notFound(localized);
+    }
     return termPage(localized, "tag", second);
   }
   if (first === "search" && !second) {
@@ -597,7 +639,9 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
     const { items, total } = query
       ? await searchPublicPage(db, query, PAGE_SIZE, (page - 1) * PAGE_SIZE)
       : { items: [], total: 0 };
-    if (page > 1 && items.length === 0) return notFound(localized);
+    if (page > 1 && items.length === 0) {
+      return notFound(localized);
+    }
     return render(
       localized,
       "search",
@@ -617,7 +661,9 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
       return render(localized, "events", 200, { title: pageTitle(site, "Events") }, { items });
     }
     const event = await findEvent(db, second, localized.locale ?? defaultLocale);
-    if (!event) return notFound(localized);
+    if (!event) {
+      return notFound(localized);
+    }
     return render(
       localized,
       "event",

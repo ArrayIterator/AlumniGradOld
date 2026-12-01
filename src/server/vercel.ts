@@ -80,7 +80,9 @@ export async function initVercelApp(config: Config = loadConfig()): Promise<Verc
   }
   const db = await openDatabase(config.databaseUrl);
   const applied = await migrate(db);
-  if (applied.length) console.log(`applied migrations: ${applied.join(", ")}`);
+  if (applied.length) {
+    console.log(`applied migrations: ${applied.join(", ")}`);
+  }
   await seed(db);
   const fetch = createApp(
     { db, config, settings: new SettingsStore(db), limiter: new MemoryRateLimiter() },
@@ -100,7 +102,10 @@ export async function initVercelApp(config: Config = loadConfig()): Promise<Verc
  */
 export async function ensureClientBundle(): Promise<boolean> {
   const entry = Bun.file(join(process.cwd(), "dist", "client", "main.js"));
-  if (await entry.exists()) return false;
+  if (await entry.exists()) {
+    console.log("client bundle already exists");
+    return false;
+  }
   const { buildClient } = await import("../client/build");
   const { buildId, outputs } = await buildClient();
   console.log(`client built at boot (${buildId}): ${outputs} files -> dist/client`);

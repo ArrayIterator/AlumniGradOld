@@ -21,9 +21,15 @@ export interface Db {
  * @throws when the scheme is not supported.
  */
 export function dialectOf(url: string): Dialect {
-  if (url === ":memory:" || url.startsWith("sqlite:") || url.startsWith("file:")) return "sqlite";
-  if (url.startsWith("postgres://") || url.startsWith("postgresql://")) return "postgres";
-  if (url.startsWith("mysql://") || url.startsWith("mariadb://")) return "mysql";
+  if (url === ":memory:" || url.startsWith("sqlite:") || url.startsWith("file:")) {
+    return "sqlite";
+  }
+  if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
+    return "postgres";
+  }
+  if (url.startsWith("mysql://") || url.startsWith("mariadb://")) {
+    return "mysql";
+  }
   throw new Error(`Unsupported DATABASE_URL scheme: ${url.split(":")[0]}`);
 }
 
@@ -56,7 +62,9 @@ export async function openDatabase(url: string): Promise<Db> {
         });
   if (dialect === "sqlite") {
     await sql`PRAGMA foreign_keys = ON`;
-    if (url !== ":memory:") await sql`PRAGMA journal_mode = WAL`;
+    if (url !== ":memory:") {
+      await sql`PRAGMA journal_mode = WAL`;
+    }
   } else if (dialect === "mysql") {
     // Bun.SQL cannot run per-connection setup on pooled MySQL connections, so require a UTC server.
     const [row] = await sql`SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offset_s`;
@@ -92,8 +100,12 @@ export const toDbTime = (date: Date): string => date.toISOString().slice(0, 19).
  * @returns ISO 8601 UTC string with milliseconds, or `null` for SQL NULL.
  */
 export function fromDbTime(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString();
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
   const text = String(value);
   return new Date(text.includes("T") ? text : `${text.replace(" ", "T")}Z`).toISOString();
 }

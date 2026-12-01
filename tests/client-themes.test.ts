@@ -283,6 +283,19 @@ describe("Indonesian (id) translations", () => {
     const home = routePublic({ path: "/id", query: new URLSearchParams() }, articles, false);
     expect(home.view).toBe("index");
   });
+
+  test("routePublic can preview the required landing template", () => {
+    const landing = routePublic(
+      {
+        path: "/page/about-the-alumni-association",
+        query: new URLSearchParams("view=landing"),
+      },
+      articles,
+      false,
+    );
+    expect(landing.view).toBe("landing");
+    expect(landing.data.landing).toBeDefined();
+  });
 });
 
 describe("theme CSS tokens (Figma)", () => {

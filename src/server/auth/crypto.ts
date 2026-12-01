@@ -32,7 +32,9 @@ export function encryptSecret(secret: string, plaintext: string): string {
  */
 export function decryptSecret(secret: string, value: string): string {
   const raw = Buffer.from(value, "base64");
-  if (raw.length < 28) throw new Error("Encrypted value is too short");
+  if (raw.length < 28) {
+    throw new Error("Encrypted value is too short");
+  }
   const iv = raw.subarray(0, 12);
   const tag = raw.subarray(12, 28);
   const body = raw.subarray(28);

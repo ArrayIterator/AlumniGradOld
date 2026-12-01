@@ -25,18 +25,31 @@ export type MediaType = (typeof MEDIA_TYPES)[number];
 
 /** Extension allow-list per media type (lowercase, without the dot). */
 export const ALLOWED_EXTENSIONS: Record<MediaType, readonly string[]> = {
-  images: ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"],
-  documents: ["pdf", "txt", "md", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv"],
-  attachments: ["pdf", "zip", "txt", "png", "jpg", "jpeg", "webp"],
+  images: ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "tiff", "ico", "heic", "heif", "jfif"],
+  documents: ["pdf", "txt", "md", "markdown", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv"],
+  attachments: ["zip", "txt", "png", "jpg", "jpeg", "webp", "gz", "tar", "tgz", "7z", "rar"],
 };
 
 /** MIME allow-list per media type. */
 export const ALLOWED_MIMES: Record<MediaType, readonly string[]> = {
-  images: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"],
+  images: [
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/avif",
+    "image/svg+xml",
+    "image/bmp",
+    "image/tiff",
+    "image/x-icon",
+    "image/heic",
+    "image/heif",
+  ],
   documents: [
     "application/pdf",
     "text/plain",
-    "application/zip",
+    "text/markdown",
+    "text/x-markdown",
     "application/msword",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.ms-excel",
@@ -45,11 +58,24 @@ export const ALLOWED_MIMES: Record<MediaType, readonly string[]> = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "text/csv",
   ],
-  attachments: ["application/pdf", "application/zip", "text/plain", "image/png", "image/jpeg", "image/webp"],
+  attachments: [
+    "application/zip",
+    "text/plain",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "application/gzip",
+    "application/x-tar",
+    "application/x-7z-compressed",
+    "application/vnd.rar",
+  ],
 };
 
 /** Chunk size limits: at least 256 KiB, at most 64 MiB per chunk. */
-export const CHUNK_SIZE_LIMITS = { minBytes: 256 * 1024, maxBytes: 64 * 1024 * 1024 } as const;
+export const CHUNK_SIZE_LIMITS = {
+  minBytes: 256 * 1024,
+  maxBytes: 64 * 1024 * 1024,
+} as const;
 
 /** Limits enforced for every upload, taken from settings. */
 export interface UploadLimits {
@@ -107,22 +133,30 @@ export async function initUpload(
   },
   limits: UploadLimits,
 ): Promise<UploadSession> {
-  if (!MEDIA_TYPES.includes(input.mediaType as MediaType)) throw new Error("Unknown media_type.");
-  if (!UPLOAD_CONTEXTS.includes(input.uploadContext as UploadContext))
+  if (!MEDIA_TYPES.includes(input.mediaType as MediaType)) {
+    throw new Error("Unknown media_type.");
+  }
+  if (!UPLOAD_CONTEXTS.includes(input.uploadContext as UploadContext)) {
     throw new Error("Unknown upload_context.");
+  }
   const mediaType = input.mediaType as MediaType;
   const ext = input.originalName.split(".").at(-1)?.toLowerCase() ?? "";
-  if (!input.originalName.includes(".") || !ALLOWED_EXTENSIONS[mediaType].includes(ext))
+  if (!input.originalName.includes(".") || !ALLOWED_EXTENSIONS[mediaType].includes(ext)) {
     throw new Error(`Extension .${ext} is not allowed for ${mediaType}.`);
+  }
   const mime = input.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!ALLOWED_MIMES[mediaType].includes(mime)) throw new Error(`MIME type ${mime} is not allowed.`);
-  if (!Number.isInteger(input.totalBytes) || input.totalBytes < 1 || input.totalBytes > limits.maxFileBytes)
+  if (!ALLOWED_MIMES[mediaType].includes(mime)) {
+    throw new Error(`MIME type ${mime} is not allowed.`);
+  }
+  if (!Number.isInteger(input.totalBytes) || input.totalBytes < 1 || input.totalBytes > limits.maxFileBytes) {
     throw new Error(`File size must be 1–${limits.maxFileBytes} bytes.`);
+  }
   if (
     limits.chunkSizeBytes < CHUNK_SIZE_LIMITS.minBytes ||
     limits.chunkSizeBytes > CHUNK_SIZE_LIMITS.maxBytes
-  )
+  ) {
     throw new Error("Configured chunk size is out of range.");
+  }
   const session: UploadSession = {
     id: newId(),
     originalName: input.originalName.slice(0, 255),
@@ -156,17 +190,26 @@ export async function writeChunk(
   data: Uint8Array,
 ): Promise<UploadSession> {
   const session = await readSession(root, uploadId);
-  if (!session) throw new Error("Upload session not found.");
-  if (!Number.isInteger(index) || index < 0) throw new Error("Chunk index must be a non-negative integer.");
-  if (session.chunks.includes(index)) throw new Error(`Chunk ${index} was already received.`);
+  if (!session) {
+    throw new Error("Upload session not found.");
+  }
+  if (!Number.isInteger(index) || index < 0) {
+    throw new Error("Chunk index must be a non-negative integer.");
+  }
+  if (session.chunks.includes(index)) {
+    throw new Error(`Chunk ${index} was already received.`);
+  }
   const expectedOffset = index * session.chunkSizeBytes;
-  if (session.receivedBytes !== expectedOffset)
+  if (session.receivedBytes !== expectedOffset) {
     throw new Error(`Chunk ${index} is out of order: expected offset ${expectedOffset}.`);
+  }
   const isFinal = expectedOffset + data.byteLength >= session.totalBytes;
-  if (!isFinal && data.byteLength !== session.chunkSizeBytes)
+  if (!isFinal && data.byteLength !== session.chunkSizeBytes) {
     throw new Error(`Non-final chunk must be exactly ${session.chunkSizeBytes} bytes.`);
-  if (expectedOffset + data.byteLength > session.totalBytes)
+  }
+  if (expectedOffset + data.byteLength > session.totalBytes) {
     throw new Error("Chunk would exceed the declared file size.");
+  }
   const existing = await readFile(tempFile(root, uploadId));
   await writeFile(tempFile(root, uploadId), Buffer.concat([existing, Buffer.from(data)]));
   session.receivedBytes += data.byteLength;
@@ -185,7 +228,9 @@ export function finalStoragePath(
 ): string {
   const pad = (n: number): string => String(n).padStart(2, "0");
   const scope = isPublic ? "pub" : "priv";
-  return `${scope}/${now.getUTCFullYear()}/${pad(now.getUTCMonth() + 1)}/${pad(now.getUTCDate())}/${mediaType}/${id}.${ext}`;
+  return `${scope}/${now.getUTCFullYear()}/${pad(now.getUTCMonth() + 1)}/${pad(
+    now.getUTCDate(),
+  )}/${mediaType}/${id}.${ext}`;
 }
 
 /**
@@ -203,22 +248,37 @@ export async function completeUpload(
     inputPath: string,
     mediaId: string,
   ) => Promise<{ variants: string; width: number; height: number }>,
-): Promise<{ id: string; storagePath: string; byteSize: number; sha256: string; variants: string | null }> {
+): Promise<{
+  id: string;
+  storagePath: string;
+  byteSize: number;
+  sha256: string;
+  variants: string | null;
+}> {
   const session = await readSession(root, uploadId);
-  if (!session) throw new Error("Upload session not found.");
-  if (session.receivedBytes !== session.totalBytes)
+  if (!session) {
+    throw new Error("Upload session not found.");
+  }
+  if (session.receivedBytes !== session.totalBytes) {
     throw new Error(`Upload incomplete: received ${session.receivedBytes} of ${session.totalBytes} bytes.`);
+  }
   const data = await readFile(tempFile(root, uploadId));
-  if (data.byteLength !== session.totalBytes) throw new Error("Byte-size integrity check failed.");
+  if (data.byteLength !== session.totalBytes) {
+    throw new Error("Byte-size integrity check failed.");
+  }
   const sniffed: SniffedMime | null = sniffMime(data.subarray(0, 4096));
   const mimeError = checkMime(session.mimeType, sniffed);
-  if (mimeError) throw new Error(mimeError);
+  if (mimeError) {
+    throw new Error(mimeError);
+  }
   const digest = createHash("sha256").update(data).digest("hex");
   const ext = session.originalName.split(".").at(-1)?.toLowerCase() ?? "bin";
   const mediaId = newId();
   const storagePath = finalStoragePath(session.isPublic, session.mediaType, mediaId, ext);
   const absolute = join(root, storagePath);
-  await mkdir(join(root, storagePath.split("/").slice(0, -1).join("/")), { recursive: true });
+  await mkdir(join(root, storagePath.split("/").slice(0, -1).join("/")), {
+    recursive: true,
+  });
   await rename(tempFile(root, uploadId), absolute);
   let variants: string | null = null;
   let width: number | null = null;
@@ -236,7 +296,13 @@ export async function completeUpload(
       ${session.uploadContext}, ${session.isPublic ? 1 : 0}, ${session.totalBytes}, ${digest},
       ${width}, ${height}, ${variants}, ${session.uploaderId}, ${now})`;
   await rm(sessionDir(root, uploadId), { recursive: true, force: true });
-  return { id: mediaId, storagePath, byteSize: session.totalBytes, sha256: digest, variants };
+  return {
+    id: mediaId,
+    storagePath,
+    byteSize: session.totalBytes,
+    sha256: digest,
+    variants,
+  };
 }
 
 /** Removes an abandoned upload session and its temp file. */

@@ -23,7 +23,9 @@ export interface NewUser {
 
 const assertPassword = (password: string) => {
   const problem = validatePassword(password);
-  if (problem) throw new RpcError(RPC_ERRORS.invalidParams, problem, { field: "password" });
+  if (problem) {
+    throw new RpcError(RPC_ERRORS.invalidParams, problem, { field: "password" });
+  }
 };
 
 /**
@@ -34,18 +36,23 @@ export async function createUser(db: Db, input: NewUser, settings: Settings): Pr
   assertPassword(input.password);
   const taken =
     await db.sql`SELECT id FROM users WHERE email = ${input.email} OR username = ${input.username}`;
-  if (taken.length) throw new RpcError(RPC_ERRORS.conflict, "Email or username already in use");
+  if (taken.length) {
+    throw new RpcError(RPC_ERRORS.conflict, "Email or username already in use");
+  }
   const roles: { id: string; slug: string }[] = input.roles.length
     ? await db.sql`SELECT id, slug FROM roles WHERE slug IN ${db.sql(input.roles)}`
     : [];
-  if (roles.length !== new Set(input.roles).size || roles.some((r) => !input.roles.includes(r.slug)))
+  if (roles.length !== new Set(input.roles).size || roles.some((r) => !input.roles.includes(r.slug))) {
     throw new RpcError(RPC_ERRORS.invalidParams, "Unknown role", { field: "roles" });
+  }
   const id = newId();
   const hash = await hashPassword(input.password, settings);
   await db.sql.begin(async (tx) => {
     await tx`INSERT INTO users (id, email, username, display_name, password_hash, status)
              VALUES (${id}, ${input.email}, ${input.username}, ${input.displayName}, ${hash}, ${input.status})`;
-    for (const role of roles) await tx`INSERT INTO user_roles (user_id, role_id) VALUES (${id}, ${role.id})`;
+    for (const role of roles) {
+      await tx`INSERT INTO user_roles (user_id, role_id) VALUES (${id}, ${role.id})`;
+    }
   });
   return id;
 }
@@ -66,7 +73,9 @@ export interface NewMember {
 export async function createMember(db: Db, input: NewMember, settings: Settings): Promise<string> {
   assertPassword(input.password);
   const taken = await db.sql`SELECT id FROM members WHERE email = ${input.email}`;
-  if (taken.length) throw new RpcError(RPC_ERRORS.conflict, "Email already registered");
+  if (taken.length) {
+    throw new RpcError(RPC_ERRORS.conflict, "Email already registered");
+  }
   const id = newId();
   const hash = await hashPassword(input.password, settings);
   await db.sql`INSERT INTO members (id, email, display_name, organization, password_hash, status)
@@ -92,13 +101,17 @@ export async function checkCredentials(
       : await db.sql`SELECT id, password_hash, status FROM members WHERE email = ${login}`;
   const row = rows[0];
   const ok = await verifyPassword(password, row?.password_hash ?? null);
-  if (!row || !ok || row.status !== "active") return null;
+  if (!row || !ok || row.status !== "active") {
+    return null;
+  }
   if (row.password_hash && needsRehash(row.password_hash, settings)) {
     const hash = await hashPassword(password, settings);
     const now = toDbTime(new Date());
-    if (scope === "users")
+    if (scope === "users") {
       await db.sql`UPDATE users SET password_hash = ${hash}, updated_at = ${now} WHERE id = ${row.id}`;
-    else await db.sql`UPDATE members SET password_hash = ${hash}, updated_at = ${now} WHERE id = ${row.id}`;
+    } else {
+      await db.sql`UPDATE members SET password_hash = ${hash}, updated_at = ${now} WHERE id = ${row.id}`;
+    }
   }
   return row.id;
 }

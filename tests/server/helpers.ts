@@ -13,7 +13,7 @@ import { SettingsStore } from "../../src/server/settings-store";
 type Loose = any;
 type RpcBody = { result?: Loose; error?: { code: number; message: string; data?: Loose } };
 
-export const SITE = "https://alumni.owlgraduation.example";
+export const SITE = "https://alumni.alumnigrad.example";
 export const PASSWORD = "correct horse battery";
 
 /** Opens a migrated, seeded database (SQLite in memory unless a URL is given). */
@@ -35,7 +35,7 @@ export async function bootApp() {
     createUser(
       db,
       {
-        email: `${username}@owlgraduation.example`,
+        email: `${username}@alumnigrad.example`,
         username,
         displayName: username,
         password: PASSWORD,

@@ -13,7 +13,7 @@ import { MemoryRateLimiter } from "../../src/server/security/rate-limit";
 import { SettingsStore } from "../../src/server/settings-store";
 import { freshDb, PASSWORD } from "./helpers";
 
-const SITE = "https://alumni.owlgraduation.example";
+const SITE = "https://alumni.alumnigrad.example";
 
 type Loose = Record<string, unknown>;
 type Auth = { cookie: string; csrf: string };
@@ -53,7 +53,7 @@ async function bootE2() {
     return createUser(
       db,
       {
-        email: `${username}@owlgraduation.example`,
+        email: `${username}@alumnigrad.example`,
         username,
         displayName: username,
         password: PASSWORD,

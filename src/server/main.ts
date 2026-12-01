@@ -23,11 +23,14 @@ import { MemoryRateLimiter } from "./security/rate-limit";
 import { SettingsStore } from "./settings-store";
 
 async function open(config: Config) {
-  if (config.databaseUrl.startsWith("sqlite://"))
+  if (config.databaseUrl.startsWith("sqlite://")) {
     await mkdir(dirname(config.databaseUrl.slice("sqlite://".length)), { recursive: true });
+  }
   const db = await openDatabase(config.databaseUrl);
   const applied = await migrate(db);
-  if (applied.length) console.log(`applied migrations: ${applied.join(", ")}`);
+  if (applied.length) {
+    console.log(`applied migrations: ${applied.join(", ")}`);
+  }
   await seed(db);
   return db;
 }
@@ -41,8 +44,12 @@ async function serve(config: Config) {
   const common = { fetch, maxRequestBodySize: 64 * 1024 * 1024, development: false } as const;
   if (config.listen.kind === "unix") {
     const existing = await lstat(config.listen.path).catch(() => null);
-    if (existing && !existing.isSocket()) throw new Error(`${config.listen.path} exists and is not a socket`);
-    if (existing) await rm(config.listen.path);
+    if (existing && !existing.isSocket()) {
+      throw new Error(`${config.listen.path} exists and is not a socket`);
+    }
+    if (existing) {
+      await rm(config.listen.path);
+    }
   }
   const server =
     config.listen.kind === "unix"
@@ -71,8 +78,9 @@ async function userCreate(config: Config, args: string[]) {
       role: { type: "string", multiple: true },
     },
   });
-  if (!values.email || !values.username || !values.name)
+  if (!values.email || !values.username || !values.name) {
     throw new Error("--email, --username and --name are required");
+  }
   const password = process.env.ADMIN_PASSWORD ?? prompt("Password:") ?? "";
   const db = await open(config);
   const id = await createUser(
@@ -94,10 +102,15 @@ async function userCreate(config: Config, args: string[]) {
 const [command = "serve", ...rest] = process.argv.slice(2);
 const config = loadConfig();
 try {
-  if (command === "serve") await serve(config);
-  else if (command === "migrate") await (await open(config)).close();
-  else if (command === "user:create") await userCreate(config, rest);
-  else throw new Error(`Unknown command: ${command}`);
+  if (command === "serve") {
+    await serve(config);
+  } else if (command === "migrate") {
+    await (await open(config)).close();
+  } else if (command === "user:create") {
+    await userCreate(config, rest);
+  } else {
+    throw new Error(`Unknown command: ${command}`);
+  }
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);

@@ -45,7 +45,9 @@ export async function signIn(
       fetchImpl,
     );
     if (probe.required) {
-      if (code === undefined) return { mfaRequired: true, account: null, csrfToken: null };
+      if (code === undefined) {
+        return { mfaRequired: true, account: null, csrfToken: null };
+      }
       await callRpc<{ csrfToken: string; expiresAt: string }>(
         "auth.loginMfa",
         { scope, login: normalized, password, code },
@@ -54,8 +56,9 @@ export async function signIn(
       );
       // `auth.loginMfa` returns no account, so re-read the session it minted.
       const session = await loadSession(scope, fetchImpl);
-      if (session?.account === null || session?.account === undefined)
+      if (session?.account === null || session?.account === undefined) {
         throw new Error("MFA sign-in succeeded but no session was returned");
+      }
       return { mfaRequired: false, account: session.account, csrfToken: session.csrfToken };
     }
   }
@@ -65,7 +68,9 @@ export async function signIn(
     undefined,
     fetchImpl,
   );
-  if (result.account === null) throw new Error("Sign-in succeeded but no account was returned");
+  if (result.account === null) {
+    throw new Error("Sign-in succeeded but no account was returned");
+  }
   return { mfaRequired: false, account: result.account, csrfToken: result.csrfToken };
 }
 

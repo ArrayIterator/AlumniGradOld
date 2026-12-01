@@ -116,24 +116,35 @@ async function invoke(
   call: unknown,
   base: RequestContext,
 ): Promise<RpcResponse | null> {
-  if (!call || typeof call !== "object" || Array.isArray(call))
+  if (!call || typeof call !== "object" || Array.isArray(call)) {
     return failure(null, RPC_ERRORS.invalidRequest, "Invalid request");
+  }
   const { jsonrpc, method: name, params = {}, id } = call as Record<string, unknown>;
   const isNotification = !("id" in (call as object));
   const replyId: Id = typeof id === "string" || typeof id === "number" ? id : null;
   const reply = (r: RpcResponse) => (isNotification ? null : r);
-  if (jsonrpc !== "2.0" || typeof name !== "string" || (id !== undefined && replyId === null && id !== null))
+  if (
+    jsonrpc !== "2.0" ||
+    typeof name !== "string" ||
+    (id !== undefined && replyId === null && id !== null)
+  ) {
     return failure(replyId, RPC_ERRORS.invalidRequest, "Invalid request");
+  }
   const def = isRpcMethod(name) && Object.hasOwn(registry, name) ? registry[name] : undefined;
-  if (!def) return reply(failure(replyId, RPC_ERRORS.methodNotFound, `Method not found: ${name}`));
-  if (!params || typeof params !== "object" || Array.isArray(params))
+  if (!def) {
+    return reply(failure(replyId, RPC_ERRORS.methodNotFound, `Method not found: ${name}`));
+  }
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
     return reply(failure(replyId, RPC_ERRORS.invalidParams, "Params must be an object"));
+  }
   try {
     const ctx = await authorize(def, base);
     const result = await def.handler(params as never, ctx);
     return reply({ jsonrpc: "2.0", id: replyId, result: result ?? null });
   } catch (error) {
-    if (error instanceof RpcError) return reply(failure(replyId, error.code, error.message, error.data));
+    if (error instanceof RpcError) {
+      return reply(failure(replyId, error.code, error.message, error.data));
+    }
     console.error(
       JSON.stringify({
         level: "error",
@@ -152,7 +163,9 @@ async function invoke(
 export function readCookie(req: Request, name: string): string | undefined {
   for (const part of req.headers.get("cookie")?.split(";") ?? []) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) {
+      return decodeURIComponent(rest.join("="));
+    }
   }
   return undefined;
 }
@@ -165,26 +178,36 @@ async function authorize(def: RpcMethod<never>, base: RequestContext): Promise<R
   // MCP) instead of going through the HTTP pipeline.
   const site = resolveSiteForRequest(base.site, base.req, base.config.trustProxy);
   base = { ...base, site };
-  if (def.module && !(await base.settings.modules())[def.module])
+  if (def.module && !(await base.settings.modules())[def.module]) {
     throw new RpcError(RPC_ERRORS.moduleDisabled, `Module disabled: ${def.module}`);
-  if (def.auth === "public") return { ...base, session: null, grants: new Set() };
+  }
+  if (def.auth === "public") {
+    return { ...base, session: null, grants: new Set() };
+  }
   const csrf = base.req.headers.get("x-csrf-token") ?? "";
   const scopes: SessionScope[] = def.auth === "any" ? ["users", "members"] : [def.auth];
   let sawSession = false;
   for (const scope of scopes) {
     const session = await findSession(base.db, scope, readCookie(base.req, SESSION_COOKIE[scope]));
-    if (!session) continue;
+    if (!session) {
+      continue;
+    }
     sawSession = true;
-    if (!safeEqual(csrf, session.csrfToken)) continue;
+    if (!safeEqual(csrf, session.csrfToken)) {
+      continue;
+    }
     const grants = scope === "users" ? await loadGrants(base.db, session.ownerId) : new Set<string>();
-    if (def.grant && !hasGrant(grants, def.grant))
+    if (def.grant && !hasGrant(grants, def.grant)) {
       throw new RpcError(RPC_ERRORS.forbidden, `Missing grant: ${def.grant}`);
+    }
     return { ...base, session, grants };
   }
   // A session existed but its CSRF token did not match: same failure as the
   // single-scope path (forbidden, not unauthenticated), so a stolen cookie
   // without the token is never mistaken for "not logged in".
-  if (sawSession) throw new RpcError(RPC_ERRORS.forbidden, "Invalid CSRF token");
+  if (sawSession) {
+    throw new RpcError(RPC_ERRORS.forbidden, "Invalid CSRF token");
+  }
   throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
 }
 
@@ -198,12 +221,15 @@ export async function dispatch(
   base: RequestContext,
 ): Promise<unknown> {
   if (Array.isArray(payload)) {
-    if (payload.length === 0 || payload.length > MAX_BATCH)
+    if (payload.length === 0 || payload.length > MAX_BATCH) {
       return failure(null, RPC_ERRORS.invalidRequest, `Batch must contain 1-${MAX_BATCH} calls`);
+    }
     const results: RpcResponse[] = [];
     for (const call of payload) {
       const result = await invoke(registry, call, base);
-      if (result) results.push(result);
+      if (result) {
+        results.push(result);
+      }
     }
     return results.length ? results : null;
   }

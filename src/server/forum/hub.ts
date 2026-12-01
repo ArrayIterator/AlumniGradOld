@@ -100,13 +100,19 @@ export class ForumHub {
    */
   subscribe(subscriber: ForumSubscriber): () => void {
     this.subscribers.set(subscriber.id, subscriber);
-    if (this.subscribers.size === 1) this.startHeartbeat();
+    if (this.subscribers.size === 1) {
+      this.startHeartbeat();
+    }
     let done = false;
     return () => {
-      if (done) return;
+      if (done) {
+        return;
+      }
       done = true;
       this.subscribers.delete(subscriber.id);
-      if (this.subscribers.size === 0) this.stopHeartbeat();
+      if (this.subscribers.size === 0) {
+        this.stopHeartbeat();
+      }
     };
   }
 
@@ -170,7 +176,9 @@ export class ForumHub {
         this.subscribers.delete(subscriber.id);
       }
     }
-    if (this.subscribers.size === 0) this.stopHeartbeat();
+    if (this.subscribers.size === 0) {
+      this.stopHeartbeat();
+    }
   }
 
   /**
@@ -188,35 +196,49 @@ export class ForumHub {
   private publish(event: Omit<ForumStreamEvent, "id">): ForumStreamEvent {
     const full: ForumStreamEvent = { ...event, id: ++this.nextId };
     this.buffer.push(full);
-    if (this.buffer.length > FORUM_EVENT_BUFFER_SIZE) this.buffer.shift();
+    if (this.buffer.length > FORUM_EVENT_BUFFER_SIZE) {
+      this.buffer.shift();
+    }
     for (const subscriber of [...this.subscribers.values()]) {
-      if (!this.matches(full, subscriber)) continue;
+      if (!this.matches(full, subscriber)) {
+        continue;
+      }
       try {
         subscriber.send(full);
       } catch {
         this.subscribers.delete(subscriber.id);
       }
     }
-    if (this.subscribers.size === 0) this.stopHeartbeat();
+    if (this.subscribers.size === 0) {
+      this.stopHeartbeat();
+    }
     return full;
   }
 
   private matches(event: ForumStreamEvent, filter: ForumSubscriptionFilter): boolean {
     const threadId = filter.threadId ?? null;
     const categoryId = filter.categoryId ?? null;
-    if (threadId !== null && event.threadId !== threadId) return false;
-    if (threadId === null && categoryId !== null && event.categoryId !== categoryId) return false;
+    if (threadId !== null && event.threadId !== threadId) {
+      return false;
+    }
+    if (threadId === null && categoryId !== null && event.categoryId !== categoryId) {
+      return false;
+    }
     return true;
   }
 
   private startHeartbeat(): void {
-    if (this.heartbeatTimer !== null) return;
+    if (this.heartbeatTimer !== null) {
+      return;
+    }
     this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), FORUM_HEARTBEAT_MS);
     this.heartbeatTimer.unref?.();
   }
 
   private stopHeartbeat(): void {
-    if (this.heartbeatTimer === null) return;
+    if (this.heartbeatTimer === null) {
+      return;
+    }
     clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
   }

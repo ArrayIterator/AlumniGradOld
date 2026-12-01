@@ -28,8 +28,9 @@ describe("migration 0002 tables", () => {
       "http_access_logs",
       "mcp_execution_logs",
       "analytics_daily",
-    ])
+    ]) {
       expect(tables).toContain(name);
+    }
   });
 
   test("adds timezone and preferred_locale to users and members", () => {
@@ -59,8 +60,9 @@ describe("migration 0002 tables", () => {
 
   test("translations carries default_value, value and is_override", () => {
     const cols = db.query<{ name: string }, []>("PRAGMA table_info(translations)").all();
-    for (const name of ["default_value", "value", "is_override"])
+    for (const name of ["default_value", "value", "is_override"]) {
       expect(cols.map((c) => c.name)).toContain(name);
+    }
     expect(() =>
       db.run(
         "INSERT INTO translations (id, locale, domain, context, source_key, default_value, value, is_override) VALUES (?, 'en', 'core', '', 'Home', 'Home', 'Home', 2)",

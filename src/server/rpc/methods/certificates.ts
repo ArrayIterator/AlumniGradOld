@@ -137,11 +137,14 @@ export const certificateMethods: RpcRegistry = {
         : certNo
           ? await getCertificateByNumber(ctx.db, ctx.config.appSecret, certNo)
           : null;
-      if (!cert && !id && !certNo)
+      if (!cert && !id && !certNo) {
         throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: id or certNo is required"), {
           field: "id",
         });
-      if (!cert) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Certificate not found"));
+      }
+      if (!cert) {
+        throw new RpcError(RPC_ERRORS.notFound, msg(t, "Certificate not found"));
+      }
       return cert;
     },
   }),

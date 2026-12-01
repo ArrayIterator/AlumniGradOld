@@ -44,13 +44,16 @@ export async function parseReportDate(
   field: string,
   locale?: string,
 ): Promise<string | null> {
-  if (value === null) return null;
-  if (!DATE_PATTERN.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)))
+  if (value === null) {
+    return null;
+  }
+  if (!DATE_PATTERN.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "analytics.invalidDate", locale, { field }),
       { field },
     );
+  }
   return value;
 }
 
@@ -75,12 +78,13 @@ export async function dailyMetrics(
 ): Promise<DailyMetric[]> {
   const end = to ?? isoDay(new Date());
   const start = from ?? isoDay(new Date(Date.now() - 29 * 86_400_000));
-  if (start > end)
+  if (start > end) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "analytics.invalidRange", locale),
       { field: "from" },
     );
+  }
   try {
     const rows = await db.sql`SELECT date, metric, value FROM analytics_daily
       WHERE date >= ${start} AND date <= ${end}
@@ -167,7 +171,9 @@ export function csvField(value: string | number | null): string {
 /** Builds a CSV document from header + rows. */
 export function toCsv(header: string[], rows: (string | number | null)[][]): string {
   const lines = [header.map(csvField).join(",")];
-  for (const row of rows) lines.push(row.map(csvField).join(","));
+  for (const row of rows) {
+    lines.push(row.map(csvField).join(","));
+  }
   return `${lines.join("\r\n")}\r\n`;
 }
 

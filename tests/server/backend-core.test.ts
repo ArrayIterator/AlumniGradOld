@@ -31,7 +31,7 @@ describe("user.me / user.detail / member.profile", () => {
   test("user.me returns timezone, locale, roles and grants", async () => {
     const { body } = await app.rpc("user.me", {}, admin);
     expect(body.result).toMatchObject({
-      email: "root@owlgraduation.example",
+      email: "root@alumnigrad.example",
       timezone: "Asia/Jakarta",
       preferredLocale: "id",
       roles: ["superadmin"],
@@ -43,7 +43,7 @@ describe("user.me / user.detail / member.profile", () => {
     const me = await app.rpc("user.me", {}, admin);
     const { body } = await app.rpc("user.detail", { id: me.body.result.id }, admin);
     expect(body.result).toMatchObject({
-      email: "root@owlgraduation.example",
+      email: "root@alumnigrad.example",
       status: "active",
       roles: ["superadmin"],
     });
@@ -75,7 +75,7 @@ describe("locale.switch", () => {
     const { body } = await app.rpc("locale.switch", { locale: "en", timezone: "Asia/Singapore" }, admin);
     expect(body.result).toMatchObject({ locale: "en", timezone: "Asia/Singapore", persisted: true });
     const rows = await app.db
-      .sql`SELECT preferred_locale, timezone FROM users WHERE email = 'root@owlgraduation.example'`;
+      .sql`SELECT preferred_locale, timezone FROM users WHERE email = 'root@alumnigrad.example'`;
     expect(rows[0]).toMatchObject({ preferred_locale: "en", timezone: "Asia/Singapore" });
     await app.rpc("locale.switch", { locale: "id", timezone: "Asia/Jakarta" }, admin);
   });
@@ -252,8 +252,9 @@ describe("audit.list with total and per-method rate limits", () => {
   test("per-method budgets tighten auth.login without touching other methods", () => {
     const now = 0;
     const limiter = new MemoryRateLimiter(() => now);
-    for (let i = 0; i < 20; i++)
+    for (let i = 0; i < 20; i++) {
       expect(checkMethodRateLimit(limiter, "auth.login", "1.2.3.4", 300, 60_000).allowed).toBe(true);
+    }
     expect(checkMethodRateLimit(limiter, "auth.login", "1.2.3.4", 300, 60_000).allowed).toBe(false);
     // A different method and a different IP still have budget.
     expect(checkMethodRateLimit(limiter, "system.ping", "1.2.3.4", 300, 60_000).allowed).toBe(true);
@@ -301,7 +302,8 @@ describe("registry: one owner per method name", () => {
       "landing.render",
       "analytics.overview",
       "provider.geocode",
-    ])
+    ]) {
       expect(names).toContain(name);
+    }
   });
 });

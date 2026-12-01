@@ -41,7 +41,7 @@ async function boot(extra: RpcRegistry) {
     return (await res.json()) as { result?: Loose; error?: { code: number; message: string } };
   };
   const bossId = await base.userId("boss", ["superadmin"]);
-  const boss = await base.login("users", "boss@owlgraduation.example");
+  const boss = await base.login("users", "boss@alumnigrad.example");
   return { ...base, rpc, bossId, boss };
 }
 

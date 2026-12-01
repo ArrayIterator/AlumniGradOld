@@ -7,7 +7,7 @@ description: Core architecture, security invariants, database boundaries, themin
 
 **Repository:** `https://github.com/ArrayIterator/AlumniGrad`  
 **Project:** AlumniGrad ("Alumni Grad - System To Connect Alumni & Educational Institution")
-
+**Slogan:** "Connecting Alumni"
 ---
 
 ## 1. Execution Workflow & Pre-Implementation Gate
@@ -50,6 +50,7 @@ description: Core architecture, security invariants, database boundaries, themin
   - **Locale Routing Governance:** Superadmin configures `default_locale`, `enabled_locales`, and `locale_routing_mode` (`prefix_optional` e.g. `/en/articles/...` vs `cookie_header`).
 - **Public Frontend Theme Engine (Handlebars `.hbs` + optional HTMX):**
   - Themes live in `themes/<theme_slug>/` (with `theme.json` declaring `text_domain`, `default_locale`, and supported features) with compiled template caching in prod and hot-reload in dev.
+  - Dynamic content injection via `{{{landing}}}` (landing page JSON schema), `{{{content_translations}}}` (multi-language article/page/announcement content), and `{{{agenda}}}` / `{{{events}}}` / `{{{certificates}}}` / `{{{support}}}` / `{{{commerce}}}` / `{{{careers}}}` / `{{{campaigns}}}` for toggleable modules. 
   - Enforce strict WordPress/Ghost-style **Template Hierarchy & Fallback Resolution**:
     - `singular.hbs` *(Required)*: Base fallback for single post, page, or announcement.
     - `post.hbs` *(Optional)*: Single article/post -> falls back to `singular.hbs`.
@@ -58,6 +59,7 @@ description: Core architecture, security invariants, database boundaries, themin
     - `archive.hbs` *(Required)*: Category, tag, cohort, or post archive listing.
     - `announcements.hbs` *(Optional)*: Announcements listing -> falls back to `archive.hbs`.
     - `search.hbs` *(Required)*: Public search results page.
+    - `landing.hbs` *(Required)*: Public landing page (drag-and-drop JSON schema builder).
     - `404.hbs` *(Required)*: Not found page.
     - `404-search.hbs` *(Optional)*: Empty search view -> falls back to `404.hbs`.
     - `maintenance.hbs` *(Required)*: Rendered with HTTP `503` when maintenance mode is active.
@@ -143,3 +145,13 @@ description: Core architecture, security invariants, database boundaries, themin
   14. `commerce`: Products catalog (`products`), orders (`orders`), sequential itemized invoices (`invoices` + `pdf-lib` PDF export), and payments (`payments`).
   15. `careers`: Alumni job board, business directory, and mentorship matching.
   16. `campaigns`: Scholarship & endowment fundraising drives with donor receipts.
+
+
+## 8. Coding Standard & Style Guide
+- **TypeScript & Bun:** Use `bun` for all TypeScript execution, bundling, and testing. Enforce `strict: true`, `noUncheckedIndexedAccess: true`, and `exactOptionalPropertyTypes: true` in `tsconfig.json`. Avoid `any` types and ensure all public interfaces are fully typed.
+- **Linting & Formatting:** Use `biome.json` for consistent code formatting. Enforce linting rules to maintain code quality and readability.
+- **File Structure & Naming Conventions:** Follow a clear and consistent file structure. Use descriptive names for files and directories, and adhere to established naming conventions for variables, functions, classes, and modules.
+- **Documentation:** Maintain comprehensive TSDoc/JSDoc comments for all exported modules, classes, types/interfaces, RPC handlers, middleware, database adapter methods, template resolvers, i18n translators, timezone formatters, and utilities. Include purpose, parameters, return values, and any exceptions thrown.
+- **Testing:** Implement a robust testing strategy using `bun test`. Ensure that all core modules and security rules have automated unit and integration tests. Cover various scenarios, including Argon2id policy, session isolation, custom panel slug regex, chunked upload integrity, signed URLs, template fallback resolution, gettext-style helpers, ISO 8601 UTC serialization, categorized RPC, MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
+- **Code Reviews & Collaboration:** Encourage code reviews and collaboration among team members. Use pull requests for code changes, and ensure that all changes are reviewed and approved before merging into the main branch.
+- **Brackets & Indentation:** Use consistent indentation (spaces or tabs) and bracket placement throughout the codebase. Follow established conventions for control structures, function definitions, and object literals. Always use bracket in every conditional statement, even for single-line blocks, to avoid ambiguity and improve readability.

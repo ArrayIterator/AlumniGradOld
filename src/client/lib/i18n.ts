@@ -71,6 +71,8 @@ export const CLIENT_STRINGS: Readonly<Record<string, Readonly<Record<string, str
  */
 export function translate(locale: string, key: string, vars?: Readonly<Record<string, string>>): string {
   const raw = CLIENT_STRINGS[locale]?.[key] ?? CLIENT_STRINGS.en?.[key] ?? key;
-  if (vars === undefined) return raw;
+  if (vars === undefined) {
+    return raw;
+  }
   return raw.replace(/\{\{(\w+)\}\}/g, (match, name: string) => vars[name] ?? match);
 }

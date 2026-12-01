@@ -36,15 +36,21 @@ const bundleCache = new Map<string, TranslationBundle>();
 /** Reads one core `<locale>.json` bundle; missing or malformed files yield an empty bundle. */
 async function loadCoreBundle(lang: string): Promise<TranslationBundle> {
   const cached = bundleCache.get(lang);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   let bundle: TranslationBundle = {};
   try {
     const file = Bun.file(join(import.meta.dir, "../../../locales", `${lang}.json`));
     if (await file.exists()) {
       const parsed: unknown = await file.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>))
-          if (typeof value === "string") bundle[key] = value;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof value === "string") {
+            bundle[key] = value;
+          }
+        }
+      }
     }
   } catch {
     bundle = {};
@@ -59,7 +65,9 @@ async function loadCoreBundle(lang: string): Promise<TranslationBundle> {
  * @returns `""` for free events.
  */
 export async function priceLabel(price: number, lang: string): Promise<string> {
-  if (price <= 0) return "";
+  if (price <= 0) {
+    return "";
+  }
   const bundle = await loadCoreBundle(lang);
   const translator = createTranslator({
     locale: lang,

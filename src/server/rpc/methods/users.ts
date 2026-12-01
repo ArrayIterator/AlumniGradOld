@@ -26,7 +26,9 @@ export const usersMethods: RpcRegistry = {
         .sql`SELECT id, email, username, display_name, status, is_verified_alumni, cohort_year,
         major, company, city, country_code, color_scheme, timezone, preferred_locale, last_seen_at, created_at
         FROM users WHERE id = ${id}`;
-      if (!row) throw new RpcError(RPC_ERRORS.notFound, "User not found");
+      if (!row) {
+        throw new RpcError(RPC_ERRORS.notFound, "User not found");
+      }
       const account = await describeAccount(ctx, "users", id);
       return {
         ...account,
@@ -49,7 +51,9 @@ export const usersMethods: RpcRegistry = {
     async handler(_p, ctx) {
       const ownerId = ctx.session?.ownerId ?? "";
       const [row] = await ctx.db.sql`SELECT status, email_verified_at FROM members WHERE id = ${ownerId}`;
-      if (!row) throw new RpcError(RPC_ERRORS.notFound, "Member not found");
+      if (!row) {
+        throw new RpcError(RPC_ERRORS.notFound, "Member not found");
+      }
       return {
         ...(await describeAccount(ctx, "members", ownerId)),
         status: row.status,

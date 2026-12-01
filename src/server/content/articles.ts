@@ -92,7 +92,9 @@ export async function listPublicByTerm(
   offset = 0,
 ): Promise<{ term: Term; items: Article[]; total: number } | null> {
   const term = await findTerm(db, taxonomy, slug);
-  if (!term) return null;
+  if (!term) {
+    return null;
+  }
   const join = db.sql`JOIN article_terms at ON at.article_id = a.id
     JOIN terms t ON t.id = at.term_id AND t.taxonomy = ${taxonomy} AND t.slug = ${slug}`;
   const rows = await db.sql`${SELECT(db)} ${join} WHERE ${visible(db)}
@@ -158,10 +160,14 @@ export async function findPublic(db: Db, type: ArticleType, slug: string): Promi
 /** Case-insensitive title/body search across visible articles, ranked by FTS score. */
 export async function searchPublic(db: Db, term: string, limit = 20): Promise<Article[]> {
   const tokens = tokenize(term);
-  if (tokens.length === 0) return searchPublicLike(db, term, limit);
+  if (tokens.length === 0) {
+    return searchPublicLike(db, term, limit);
+  }
   await syncSearchIndex(db, ["article"]);
   const scored = await searchIndexed(db, "article", tokens);
-  if (scored.length === 0) return [];
+  if (scored.length === 0) {
+    return [];
+  }
   const ids = scored.map((s) => s.entityId);
   const rows = await db.sql`${SELECT(db)} WHERE a.id IN ${db.sql(ids)} AND ${visible(db)}
     ORDER BY a.published_at DESC`;
@@ -196,10 +202,14 @@ export async function searchPublicPage(
   offset = 0,
 ): Promise<{ items: Article[]; total: number }> {
   const tokens = tokenize(term);
-  if (tokens.length === 0) return searchPublicPageLike(db, term, limit, offset);
+  if (tokens.length === 0) {
+    return searchPublicPageLike(db, term, limit, offset);
+  }
   await syncSearchIndex(db, ["article"]);
   const scored = await searchIndexed(db, "article", tokens);
-  if (scored.length === 0) return { items: [], total: 0 };
+  if (scored.length === 0) {
+    return { items: [], total: 0 };
+  }
   const ids = scored.map((s) => s.entityId);
   const rows = await db.sql`${SELECT(db)} WHERE a.id IN ${db.sql(ids)} AND ${visible(db)}
     ORDER BY a.published_at DESC`;
@@ -301,8 +311,9 @@ export async function saveArticle(
   authorId: string,
 ): Promise<Article> {
   const body = await sanitizeHtml(input.body);
-  if (Buffer.byteLength(body) > ARTICLE_BODY_MAX_BYTES)
+  if (Buffer.byteLength(body) > ARTICLE_BODY_MAX_BYTES) {
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: body exceeds 64 KiB", { field: "body" });
+  }
   const now = new Date();
   const publishedAt =
     input.publishedAt !== null
@@ -325,7 +336,9 @@ export async function saveArticle(
       ${toDbTime(now)}, ${toDbTime(now)})`;
   }
   const saved = await getArticle(db, articleId);
-  if (!saved) throw new Error("Article vanished after save");
+  if (!saved) {
+    throw new Error("Article vanished after save");
+  }
   // Keep the portable FTS index in step with the stored (sanitized) text.
   await indexEntity(db, "article", articleId, [
     { text: saved.title, weight: SEARCH_FIELD_WEIGHTS.title },

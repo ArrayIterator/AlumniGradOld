@@ -85,25 +85,29 @@ export interface NewsletterInput {
  * @throws `invalidParams` for an unknown segment or a non-ISO `scheduledAt`.
  */
 export async function createNewsletter(db: Db, input: NewsletterInput, locale?: string): Promise<Newsletter> {
-  if (!NEWSLETTER_SEGMENTS.includes(input.segment))
+  if (!NEWSLETTER_SEGMENTS.includes(input.segment)) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "newsletter.invalidSegment", locale),
       { field: "segment" },
     );
-  if (input.scheduledAt !== null && Number.isNaN(Date.parse(input.scheduledAt)))
+  }
+  if (input.scheduledAt !== null && Number.isNaN(Date.parse(input.scheduledAt))) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "newsletter.invalidScheduledAt", locale),
       { field: "scheduledAt" },
     );
+  }
   const id = newId();
   const status: NewsletterStatus = input.scheduledAt === null ? "draft" : "scheduled";
   await db.sql`INSERT INTO newsletters (id, subject, segment_query, body, status, scheduled_at, recipient_count)
     VALUES (${id}, ${input.subject}, ${input.segment}, ${input.body}, ${status},
             ${input.scheduledAt === null ? null : toDbTime(new Date(input.scheduledAt))}, 0)`;
   const saved = await getNewsletter(db, id);
-  if (!saved) throw new Error("Newsletter vanished after insert");
+  if (!saved) {
+    throw new Error("Newsletter vanished after insert");
+  }
   return saved;
 }
 
@@ -125,11 +129,15 @@ export async function listRecipientEmails(db: Db, segment: NewsletterSegment): P
   const emails: string[] = [];
   if (segment === "alumni" || segment === "all") {
     const rows = await db.sql`SELECT email FROM users WHERE status = 'active' AND is_verified_alumni = 1`;
-    for (const r of rows as Record<string, unknown>[]) emails.push(String(r.email).toLowerCase());
+    for (const r of rows as Record<string, unknown>[]) {
+      emails.push(String(r.email).toLowerCase());
+    }
   }
   if (segment === "members" || segment === "all") {
     const rows = await db.sql`SELECT email FROM members WHERE status = 'active'`;
-    for (const r of rows as Record<string, unknown>[]) emails.push(String(r.email).toLowerCase());
+    for (const r of rows as Record<string, unknown>[]) {
+      emails.push(String(r.email).toLowerCase());
+    }
   }
   return [...new Set(emails)];
 }
@@ -182,13 +190,15 @@ export async function sendNewsletter(
   options: SendNewsletterOptions,
 ): Promise<NewsletterDelivery> {
   const before = await getNewsletter(db, id);
-  if (!before)
+  if (!before) {
     throw new RpcError(RPC_ERRORS.notFound, await translateModuleMessage(db, "newsletter.notFound", locale));
-  if (before.status === "sent" || before.status === "sending")
+  }
+  if (before.status === "sent" || before.status === "sending") {
     throw new RpcError(
       RPC_ERRORS.conflict,
       await translateModuleMessage(db, "newsletter.alreadySent", locale, { status: before.status }),
     );
+  }
   const recipients = await listRecipientEmails(db, before.segment);
   if (options.dryRun) {
     return { ...before, recipientCount: recipients.length, deliveredCount: 0, failedCount: 0 };
@@ -224,7 +234,9 @@ export async function sendNewsletter(
   await db.sql`UPDATE newsletters SET status = 'sent', recipient_count = ${recipients.length}, sent_at = ${now}
     WHERE id = ${id}`;
   const sent = await getNewsletter(db, id);
-  if (!sent) throw new Error("Newsletter vanished after send");
+  if (!sent) {
+    throw new Error("Newsletter vanished after send");
+  }
   return { ...sent, deliveredCount: delivered, failedCount: failed };
 }
 
@@ -242,8 +254,9 @@ export async function trackOpen(
   locale?: string,
 ): Promise<{ gif: string }> {
   const newsletter = await getNewsletter(db, newsletterId);
-  if (!newsletter)
+  if (!newsletter) {
     throw new RpcError(RPC_ERRORS.notFound, await translateModuleMessage(db, "newsletter.notFound", locale));
+  }
   await audit(db, {
     actorUserId: null,
     action: "newsletter.open",
@@ -272,15 +285,17 @@ export async function trackClick(
   locale?: string,
 ): Promise<{ redirectUrl: string }> {
   const newsletter = await getNewsletter(db, newsletterId);
-  if (!newsletter)
+  if (!newsletter) {
     throw new RpcError(RPC_ERRORS.notFound, await translateModuleMessage(db, "newsletter.notFound", locale));
+  }
   const safe = /^(https?:)/i.test(url) || (url.startsWith("/") && !url.startsWith("//"));
-  if (!safe)
+  if (!safe) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "newsletter.tracking.invalidUrl", locale),
       { field: "url" },
     );
+  }
   await audit(db, {
     actorUserId: null,
     action: "newsletter.click",

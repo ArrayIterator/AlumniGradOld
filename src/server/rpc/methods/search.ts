@@ -15,16 +15,17 @@ export const searchMethods: RpcRegistry = {
       const q = str(p, "q", 200);
       let types: SearchType[] | undefined;
       if (p.types !== undefined) {
-        if (!Array.isArray(p.types) || p.types.length === 0)
+        if (!Array.isArray(p.types) || p.types.length === 0) {
           throw new RpcError(
             RPC_ERRORS.invalidParams,
             await translateModuleMessage(ctx.db, "search.typesNotArray", ctx.site.defaultLocale),
             { field: "types" },
           );
+        }
         const bad = p.types.some(
           (t) => typeof t !== "string" || !(SEARCH_TYPES as readonly string[]).includes(t),
         );
-        if (bad)
+        if (bad) {
           throw new RpcError(
             RPC_ERRORS.invalidParams,
             await translateModuleMessage(ctx.db, "search.invalidTypes", ctx.site.defaultLocale, {
@@ -32,6 +33,7 @@ export const searchMethods: RpcRegistry = {
             }),
             { field: "types" },
           );
+        }
         types = p.types as SearchType[];
       }
       return searchGlobal(

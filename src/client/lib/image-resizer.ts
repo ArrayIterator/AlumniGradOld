@@ -46,7 +46,9 @@ export function targetDimensions(
   targetLongEdge: number = RESIZE_LIMITS.medium,
 ): [number, number] {
   const longEdge = Math.max(width, height);
-  if (longEdge <= targetLongEdge) return [width, height];
+  if (longEdge <= targetLongEdge) {
+    return [width, height];
+  }
   const scale = targetLongEdge / longEdge;
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
@@ -83,7 +85,9 @@ export function planResize(file: { type: string; size: number }, context: Resize
  */
 export async function resizeImageFile(file: File, context: ResizeContext): Promise<File> {
   const plan = planResize(file, context);
-  if (!plan.resize) return file;
+  if (!plan.resize) {
+    return file;
+  }
   if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") {
     throw new Error("Browser does not support OffscreenCanvas image resizing");
   }
@@ -95,7 +99,9 @@ export async function resizeImageFile(file: File, context: ResizeContext): Promi
     const [width, height] = targetDimensions(bitmap.width, bitmap.height, plan.targetLongEdge);
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext("2d");
-    if (ctx === null) throw new Error("Could not obtain a 2d canvas context");
+    if (ctx === null) {
+      throw new Error("Could not obtain a 2d canvas context");
+    }
     ctx.drawImage(bitmap, 0, 0, width, height);
     const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
     const base = file.name.replace(/\.[^.]+$/, "");

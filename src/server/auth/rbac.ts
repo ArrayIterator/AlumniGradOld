@@ -77,7 +77,9 @@ export const SYSTEM_ROLES: Record<string, { name: string; grants: readonly strin
  * @param required - `resource:action`.
  */
 export function hasGrant(grants: ReadonlySet<string>, required: string): boolean {
-  if (grants.has("*") || grants.has(required)) return true;
+  if (grants.has("*") || grants.has(required)) {
+    return true;
+  }
   const resource = required.split(":")[0];
   return grants.has(`${resource}:*`);
 }

@@ -87,7 +87,9 @@ async function seedCoreTranslations(db: Db): Promise<void> {
   } catch {
     return;
   }
-  if (toNumber(rows[0]?.total) !== 0) return;
+  if (toNumber(rows[0]?.total) !== 0) {
+    return;
+  }
   const now = toDbTime(new Date());
   for (const entry of CORE_TRANSLATIONS) {
     for (const [locale, value] of [
@@ -122,34 +124,34 @@ const SEED_PAGES: readonly SeedPage[] = [
     slug: "about-the-alumni-association",
     titleId: "Tentang Ikatan Alumni",
     titleEn: "About the Alumni Association",
-    excerptId: "Ikatan Alumni Owl Graduation menghubungkan alumni di seluruh dunia.",
-    excerptEn: "The Owl Graduation Alumni Association connects graduates around the world.",
+    excerptId: "Ikatan Alumni dari Alumni Grad menghubungkan alumni di seluruh dunia.",
+    excerptEn: "The Alumni Grad Alumni Association connects graduates around the world.",
     bodyId:
-      "<p>Ikatan Alumni Owl Graduation menghubungkan para alumni — di mana pun karier mereka membawa. Kami menjaga tali silaturahmi antarangkatan, mendukung mahasiswa melalui mentoring dan beasiswa, serta merayakan pencapaian komunitas.</p><p>Setiap lulusan adalah bagian dari komunitas ini seumur hidup.</p>",
+      "<p>Ikatan Alumni dari Alumni Grad menghubungkan para alumni — di mana pun karier mereka membawa. Kami menjaga tali silaturahmi antarangkatan, mendukung mahasiswa melalui mentoring dan beasiswa, serta merayakan pencapaian komunitas.</p><p>Setiap lulusan adalah bagian dari komunitas ini seumur hidup.</p>",
     bodyEn:
-      "<p>The Owl Graduation Alumni Association connects graduates — wherever their careers take them. We keep cohorts in touch, support students through mentoring and scholarships, and celebrate what our community achieves.</p><p>Every graduate is a member of this community for life.</p>",
+      "<p>The Alumni of Grad Alumni Association connects graduates — wherever their careers take them. We keep cohorts in touch, support students through mentoring and scholarships, and celebrate what our community achieves.</p><p>Every graduate is a member of this community for life.</p>",
   },
   {
     slug: "code-of-conduct",
     titleId: "Kode Etik",
     titleEn: "Code of Conduct",
-    excerptId: "Perilaku yang kami harapkan dari setiap anggota komunitas Owl Graduation.",
-    excerptEn: "The behaviour we expect from every member of the Owl Graduation community.",
+    excerptId: "Perilaku yang kami harapkan dari setiap anggota komunitas Alumni Grad.",
+    excerptEn: "The behaviour we expect from every member of the Alumni Grad community.",
     bodyId:
-      "<p>Setiap anggota komunitas Owl Graduation — alumni, mahasiswa, dan staf — diharapkan bersikap hormat, jujur, dan inklusif. Kami tidak menoleransi pelecehan, diskriminasi, atau perilaku yang merugikan orang lain.</p><p>Pelanggaran terhadap kode etik ini dapat ditindaklanjuti oleh pengurus, termasuk pencabutan akses ke layanan komunitas.</p>",
+      "<p>Setiap anggota komunitas Alumni Grad — alumni, mahasiswa, dan staf — diharapkan bersikap hormat, jujur, dan inklusif. Kami tidak menoleransi pelecehan, diskriminasi, atau perilaku yang merugikan orang lain.</p><p>Pelanggaran terhadap kode etik ini dapat ditindaklanjuti oleh pengurus, termasuk pencabutan akses ke layanan komunitas.</p>",
     bodyEn:
-      "<p>Every member of the Owl Graduation community — alumni, students, and staff — is expected to act with respect, honesty, and inclusion. We do not tolerate harassment, discrimination, or behaviour that harms others.</p><p>Breaches of this code may be followed up by the association, including removal of access to community services.</p>",
+      "<p>Every member of the Alumni Grad community — alumni, students, and staff — is expected to act with respect, honesty, and inclusion. We do not tolerate harassment, discrimination, or behaviour that harms others.</p><p>Breaches of this code may be followed up by the association, including removal of access to community services.</p>",
   },
   {
     slug: "privacy-policy",
     titleId: "Kebijakan Privasi",
     titleEn: "Privacy Policy",
-    excerptId: "Bagaimana Owl Graduation mengumpulkan, menggunakan, dan melindungi data Anda.",
-    excerptEn: "How Owl Graduation collects, uses, and protects your data.",
+    excerptId: "Bagaimana Alumni Grad mengumpulkan, menggunakan, dan melindungi data Anda.",
+    excerptEn: "How Alumni Grad collects, uses, and protects your data.",
     bodyId:
-      "<p>Owl Graduation mengumpulkan data yang Anda berikan saat mendaftar dan menggunakan layanan kami, untuk menjalankan komunitas alumni dan memberi tahu Anda tentang acara serta pengumuman.</p><p>Kami tidak menjual data pribadi Anda. Anda dapat meminta salinan atau penghapusan data Anda dengan menghubungi pengurus.</p>",
+      "<p>Alumni Grad mengumpulkan data yang Anda berikan saat mendaftar dan menggunakan layanan kami, untuk menjalankan komunitas alumni dan memberi tahu Anda tentang acara serta pengumuman.</p><p>Kami tidak menjual data pribadi Anda. Anda dapat meminta salinan atau penghapusan data Anda dengan menghubungi pengurus.</p>",
     bodyEn:
-      "<p>Owl Graduation collects the data you provide when you register and use our services, to run the alumni community and keep you informed about events and announcements.</p><p>We do not sell your personal data. You can request a copy or deletion of your data by contacting the association.</p>",
+      "<p>Alumni Grad collects the data you provide when you register and use our services, to run the alumni community and keep you informed about events and announcements.</p><p>We do not sell your personal data. You can request a copy or deletion of your data by contacting the association.</p>",
   },
 ];
 
@@ -207,20 +209,28 @@ export async function seed(db: Db): Promise<void> {
     for (const [slug, role] of Object.entries(SYSTEM_ROLES)) {
       const found: { id: string }[] = await tx`SELECT id FROM roles WHERE slug = ${slug}`;
       const id = found[0]?.id ?? newId();
-      if (!found[0])
+      if (!found[0]) {
         await tx`INSERT INTO roles (id, slug, name, is_system) VALUES (${id}, ${slug}, ${role.name}, 1)`;
+      }
       const existing: { grant_key: string }[] =
         await tx`SELECT grant_key FROM role_grants WHERE role_id = ${id}`;
       const have = new Set(existing.map((g) => g.grant_key));
-      for (const grant of role.grants)
-        if (!have.has(grant)) await tx`INSERT INTO role_grants (role_id, grant_key) VALUES (${id}, ${grant})`;
+      for (const grant of role.grants) {
+        if (!have.has(grant)) {
+          await tx`INSERT INTO role_grants (role_id, grant_key) VALUES (${id}, ${grant})`;
+        }
+      }
     }
   });
   const store = new SettingsStore(db);
   const modules = await store.modules();
   const rows: { module_key: string }[] = await db.sql`SELECT module_key FROM modules`;
   const present = new Set(rows.map((r) => r.module_key));
-  for (const key of MODULE_KEYS) if (!present.has(key)) await store.setModule(key, modules[key]);
+  for (const key of MODULE_KEYS) {
+    if (!present.has(key)) {
+      await store.setModule(key, modules[key]);
+    }
+  }
   // Locale/timezone settings: seed only on a fresh install (no settings rows at all), so a
   // saved admin value is never overwritten. Stored values merge over these same defaults.
   const settingRows: { setting_key: string }[] = await db.sql`SELECT setting_key FROM settings`;

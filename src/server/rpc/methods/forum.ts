@@ -48,7 +48,9 @@ export const forumMethods: RpcRegistry = {
       const categoryId = optStr(p, "categoryId", 36);
       if (categoryId !== null) {
         const [category] = await ctx.db.sql`SELECT id FROM forum_categories WHERE id = ${categoryId}`;
-        if (!category) throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.categoryNotFound));
+        if (!category) {
+          throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.categoryNotFound));
+        }
       }
       return listThreads(
         ctx.db,
@@ -77,7 +79,9 @@ export const forumMethods: RpcRegistry = {
         },
         t,
       );
-      if (!found) throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.threadNotFound));
+      if (!found) {
+        throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.threadNotFound));
+      }
       return found;
     },
   }),
@@ -131,7 +135,9 @@ export const forumMethods: RpcRegistry = {
         ip: ctx.ip,
       });
       const [thread] = await ctx.db.sql`SELECT category_id FROM forum_threads WHERE id = ${post.threadId}`;
-      if (thread) publishForumPost(post, String(thread.category_id));
+      if (thread) {
+        publishForumPost(post, String(thread.category_id));
+      }
       return post;
     },
   }),
@@ -145,9 +151,12 @@ export const forumMethods: RpcRegistry = {
       const id = str(p, "id", 36);
       const locked = bool(p, "locked");
       const [before] = await ctx.db.sql`SELECT is_locked FROM forum_threads WHERE id = ${id}`;
-      if (!before) throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.threadNotFound));
-      if (!(await setThreadLocked(ctx.db, id, locked)))
+      if (!before) {
         throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.threadNotFound));
+      }
+      if (!(await setThreadLocked(ctx.db, id, locked))) {
+        throw new RpcError(RPC_ERRORS.notFound, t.translate(FORUM_STRINGS.threadNotFound));
+      }
       await audit(ctx.db, {
         actorUserId: ctx.session?.ownerId ?? null,
         action: "forum.lockThread",

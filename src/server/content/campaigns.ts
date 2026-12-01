@@ -96,24 +96,28 @@ export interface CampaignInput {
  * @throws `invalidParams` when the goal is not a positive integer or `endsAt` is not an ISO date.
  */
 export async function createCampaign(db: Db, input: CampaignInput, locale?: string): Promise<Campaign> {
-  if (!Number.isInteger(input.goalAmount) || input.goalAmount <= 0)
+  if (!Number.isInteger(input.goalAmount) || input.goalAmount <= 0) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "campaigns.campaign.invalidGoal", locale),
       { field: "goalAmount" },
     );
-  if (input.endsAt !== null && Number.isNaN(Date.parse(input.endsAt)))
+  }
+  if (input.endsAt !== null && Number.isNaN(Date.parse(input.endsAt))) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "campaigns.campaign.invalidEndsAt", locale),
       { field: "endsAt" },
     );
+  }
   const id = newId();
   await db.sql`INSERT INTO campaigns (id, title, goal_amount, status, ends_at)
     VALUES (${id}, ${input.title}, ${input.goalAmount}, 'draft',
             ${input.endsAt === null ? null : toDbTime(new Date(input.endsAt))})`;
   const saved = await getCampaign(db, id);
-  if (!saved) throw new Error("Campaign vanished after insert");
+  if (!saved) {
+    throw new Error("Campaign vanished after insert");
+  }
   return saved;
 }
 
@@ -147,23 +151,26 @@ export async function createDonation(
   donor: { userId: string | null; memberId: string | null },
   locale?: string,
 ): Promise<Donation> {
-  if (!Number.isInteger(input.amount) || input.amount <= 0)
+  if (!Number.isInteger(input.amount) || input.amount <= 0) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "campaigns.donation.invalidAmount", locale),
       { field: "amount" },
     );
+  }
   const campaign = await getCampaign(db, input.campaignId);
-  if (!campaign)
+  if (!campaign) {
     throw new RpcError(
       RPC_ERRORS.notFound,
       await translateModuleMessage(db, "campaigns.campaign.notFound", locale),
     );
-  if (campaign.status !== "active")
+  }
+  if (campaign.status !== "active") {
     throw new RpcError(
       RPC_ERRORS.conflict,
       await translateModuleMessage(db, "campaigns.campaign.notActive", locale),
     );
+  }
   const id = newId();
   const now = toDbTime(new Date());
   // Receipt numbers are unique; retry once on the (astronomically unlikely) collision.
@@ -179,7 +186,9 @@ export async function createDonation(
       ${input.donorDisplay}, ${input.amount}, ${receipt}, ${now})`;
   }
   const rows = await db.sql`SELECT * FROM donations WHERE id = ${id}`;
-  if (!rows[0]) throw new Error("Donation vanished after insert");
+  if (!rows[0]) {
+    throw new Error("Donation vanished after insert");
+  }
   return toDonation(rows[0]);
 }
 

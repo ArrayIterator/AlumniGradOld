@@ -87,13 +87,23 @@ export interface RuleContext {
 
 /** True when one `key:value` term matches the context (`*` matches everything). */
 export function matchTerm(term: string, ctx: RuleContext): boolean {
-  if (term === "*") return true;
+  if (term === "*") {
+    return true;
+  }
   const [key, ...rest] = term.split(":");
   const value = rest.join(":");
-  if (value === "*") return true;
-  if (key === "tool") return ctx.tool === value;
-  if (key === "client") return ctx.clientId === value;
-  if (key === "scope") return ctx.scope === value;
+  if (value === "*") {
+    return true;
+  }
+  if (key === "tool") {
+    return ctx.tool === value;
+  }
+  if (key === "client") {
+    return ctx.clientId === value;
+  }
+  if (key === "scope") {
+    return ctx.scope === value;
+  }
   return false;
 }
 
@@ -126,13 +136,18 @@ export function evaluateRules(
 ): { outcome: RuleOutcome; maskFields: string[] } {
   const maskFields: string[] = [];
   for (const rule of rules) {
-    if (!matchExpression(rule.matchExpression, ctx)) continue;
+    if (!matchExpression(rule.matchExpression, ctx)) {
+      continue;
+    }
     const config = rule.config ?? {};
-    if (rule.effect === "deny") return { outcome: { decision: "deny", rule: rule.name }, maskFields };
+    if (rule.effect === "deny") {
+      return { outcome: { decision: "deny", rule: rule.name }, maskFields };
+    }
     if (rule.effect === "require_grant") {
       const grant = typeof config.grant === "string" ? config.grant : "";
-      if (grant && !ctx.grants.has(grant) && !ctx.grants.has("*"))
+      if (grant && !ctx.grants.has(grant) && !ctx.grants.has("*")) {
         return { outcome: { decision: "require_grant", rule: rule.name, grant }, maskFields };
+      }
       continue;
     }
     if (rule.effect === "rate_limit") {
@@ -140,15 +155,17 @@ export function evaluateRules(
       const windowMs = typeof config.windowMs === "number" ? config.windowMs : 60_000;
       return { outcome: { decision: "rate_limit", rule: rule.name, limit, windowMs }, maskFields };
     }
-    if (rule.effect === "require_approval")
+    if (rule.effect === "require_approval") {
       return { outcome: { decision: "require_approval", rule: rule.name }, maskFields };
+    }
     if (rule.effect === "mask") {
       const fields = Array.isArray(config.fields) ? (config.fields as string[]) : [];
       maskFields.push(...fields);
     }
   }
-  if (maskFields.length)
+  if (maskFields.length) {
     return { outcome: { decision: "mask", rule: "mask", fields: maskFields }, maskFields };
+  }
   return { outcome: { decision: "allow" }, maskFields };
 }
 
@@ -159,14 +176,17 @@ export const DEFAULT_MASK_FIELDS = ["email", "phone", "password", "token", "secr
 export function maskPii(value: unknown, fields: string[] = []): unknown {
   const wanted = new Set([...DEFAULT_MASK_FIELDS, ...fields].map((f) => f.toLowerCase()));
   const redact = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(redact);
-    if (v && typeof v === "object")
+    if (Array.isArray(v)) {
+      return v.map(redact);
+    }
+    if (v && typeof v === "object") {
       return Object.fromEntries(
         Object.entries(v as Record<string, unknown>).map(([k, val]) => [
           k,
           wanted.has(k.toLowerCase()) ? "[masked]" : redact(val),
         ]),
       );
+    }
     return v;
   };
   return redact(value);
@@ -210,7 +230,9 @@ export async function decideApproval(
 export async function getApproval(db: Db, id: string): Promise<McpApproval | null> {
   const rows: Record<string, unknown>[] = await db.sql`SELECT * FROM mcp_approvals WHERE id = ${id}`;
   const r = rows[0];
-  if (!r) return null;
+  if (!r) {
+    return null;
+  }
   return {
     id: String(r.id),
     declarationId: String(r.declaration_id),
@@ -247,13 +269,21 @@ export async function executeTool(
   toolName: string,
   args: Record<string, unknown>,
 ): Promise<McpExecuteResult> {
-  if (!bearer) return { ok: false, error: "Authentication required: Bearer token missing." };
+  if (!bearer) {
+    return { ok: false, error: "Authentication required: Bearer token missing." };
+  }
   const token = await introspectAccessToken(deps.db, bearer);
-  if (!token) return { ok: false, error: "Invalid or expired access token." };
-  if (!token.scopes.includes("mcp")) return { ok: false, error: "Token lacks the mcp scope." };
+  if (!token) {
+    return { ok: false, error: "Invalid or expired access token." };
+  }
+  if (!token.scopes.includes("mcp")) {
+    return { ok: false, error: "Token lacks the mcp scope." };
+  }
   const declarations = await listDeclarations(deps.db);
   const declaration = declarations.find((d) => d.kind === "tool" && d.name === toolName);
-  if (!declaration) return { ok: false, error: `Unknown tool: ${toolName}.` };
+  if (!declaration) {
+    return { ok: false, error: `Unknown tool: ${toolName}.` };
+  }
   const ctx: RuleContext = {
     tool: toolName,
     clientId: token.clientId,
@@ -262,16 +292,20 @@ export async function executeTool(
   };
   const rules = await listRules(deps.db);
   const { outcome, maskFields } = evaluateRules(rules, ctx);
-  if (outcome.decision === "deny") return { ok: false, error: `Denied by rule ${outcome.rule}.` };
-  if (outcome.decision === "require_grant")
+  if (outcome.decision === "deny") {
+    return { ok: false, error: `Denied by rule ${outcome.rule}.` };
+  }
+  if (outcome.decision === "require_grant") {
     return { ok: false, error: `Rule ${outcome.rule} requires grant ${outcome.grant}.` };
+  }
   if (outcome.decision === "rate_limit") {
     const decision = deps.limiter.hit(`mcp:${token.clientId}:${toolName}`, outcome.limit, outcome.windowMs);
-    if (!decision.allowed)
+    if (!decision.allowed) {
       return {
         ok: false,
         error: `AI rate limit exceeded for ${toolName}; retry in ${decision.retryAfter}s.`,
       };
+    }
   }
   if (outcome.decision === "require_approval") {
     const approvalId = await requestApproval(deps.db, declaration.id, token.clientId, args);
@@ -282,8 +316,9 @@ export async function executeTool(
     if (declaration.binding === "rpc") {
       result = await deps.dispatchRpc(declaration.bindingTarget, args);
     } else if (declaration.binding === "sql") {
-      if (!isReadOnlySelect(declaration.bindingTarget))
+      if (!isReadOnlySelect(declaration.bindingTarget)) {
         return { ok: false, error: "SQL binding must be a read-only SELECT." };
+      }
       // SQL templates bind arguments positionally as `$1, $2, …` in argument order;
       // values are always bound parameters, never interpolated into the SQL text.
       const rows = await deps.db.sql.unsafe(declaration.bindingTarget, Object.values(args));
@@ -297,7 +332,9 @@ export async function executeTool(
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
           });
-          if (!res.ok) throw new Error(`Webhook failed: ${res.status}`);
+          if (!res.ok) {
+            throw new Error(`Webhook failed: ${res.status}`);
+          }
           return res.json();
         });
       result = await fetchWebhook(declaration.bindingTarget, { tool: toolName, arguments: args });
@@ -305,6 +342,8 @@ export async function executeTool(
   } catch (error) {
     return { ok: false, error: `Tool execution failed: ${String(error)}` };
   }
-  if (maskFields.length) result = maskPii(result, maskFields);
+  if (maskFields.length) {
+    result = maskPii(result, maskFields);
+  }
   return { ok: true, result };
 }

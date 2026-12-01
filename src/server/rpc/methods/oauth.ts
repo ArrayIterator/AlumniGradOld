@@ -18,14 +18,20 @@ export const oauthMethods: RpcRegistry = {
     auth: "users",
     async handler(p, ctx) {
       const ownerId = ctx.session?.ownerId;
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
+      }
       const client = await getOAuthClient(ctx.db, str(p, "clientId", 64));
-      if (!client) throw new RpcError(RPC_ERRORS.notFound, "Unknown client");
-      if (!client.grantTypes.includes("authorization_code"))
+      if (!client) {
+        throw new RpcError(RPC_ERRORS.notFound, "Unknown client");
+      }
+      if (!client.grantTypes.includes("authorization_code")) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Client does not support authorization_code");
+      }
       // Trusted clients skip the consent screen; untrusted clients require explicit consent.
-      if (!client.isTrusted && p.consent !== true)
+      if (!client.isTrusted && p.consent !== true) {
         throw new RpcError(RPC_ERRORS.confirmationRequired, "Consent is required for this client");
+      }
       const code = await issueAuthorizationCode(ctx.db, client, {
         scope: "users",
         ownerId,
@@ -50,7 +56,9 @@ export const oauthMethods: RpcRegistry = {
           optStr(p, "codeVerifier", 128),
           str(p, "redirectUri", 500),
         );
-        if (!pair) throw new RpcError(RPC_ERRORS.invalidParams, "Invalid or expired authorization code");
+        if (!pair) {
+          throw new RpcError(RPC_ERRORS.invalidParams, "Invalid or expired authorization code");
+        }
         return pair;
       }
       if (grant === "client_credentials") {
@@ -60,11 +68,15 @@ export const oauthMethods: RpcRegistry = {
           typeof p.clientSecret === "string" ? p.clientSecret : "",
           Array.isArray(p.scopes) ? (p.scopes as string[]) : [],
         );
-        if (!pair) throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid client credentials");
+        if (!pair) {
+          throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid client credentials");
+        }
         return pair;
       }
       const pair = await exchangeRefreshToken(ctx.db, str(p, "clientId", 64), str(p, "refreshToken", 64));
-      if (!pair) throw new RpcError(RPC_ERRORS.invalidParams, "Invalid or expired refresh token");
+      if (!pair) {
+        throw new RpcError(RPC_ERRORS.invalidParams, "Invalid or expired refresh token");
+      }
       return pair;
     },
   }),

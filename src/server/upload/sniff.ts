@@ -57,23 +57,27 @@ export function sniffMime(head: Uint8Array): SniffedMime | null {
           head[9] !== 0x45 ||
           head[10] !== 0x42 ||
           head[11] !== 0x50
-        )
+        ) {
           continue;
+        }
       }
       return mime;
     }
   }
   // SVG and plain text are identified from their content, not magic bytes.
   const text = new TextDecoder("utf-8", { fatal: false }).decode(head.slice(0, 512)).trimStart();
-  if (/^<\?xml|^<svg[\s>]/.test(text)) return "image/svg+xml";
+  if (/^<\?xml|^<svg[\s>]/.test(text)) {
+    return "image/svg+xml";
+  }
   if (
     text.length > 0 &&
     [...text].every((ch) => {
       const code = ch.codePointAt(0) ?? 0;
       return code === 0x09 || code === 0x0a || code === 0x0d || (code >= 0x20 && code <= 0x7e);
     })
-  )
+  ) {
     return "text/plain";
+  }
   return null;
 }
 
@@ -85,9 +89,13 @@ export function sniffMime(head: Uint8Array): SniffedMime | null {
  * @returns an error message, or `null` when the types agree.
  */
 export function checkMime(declared: string, sniffed: SniffedMime | null): string | null {
-  if (sniffed === null) return "File type could not be identified from its contents.";
+  if (sniffed === null) {
+    return "File type could not be identified from its contents.";
+  }
   const declaredBase = declared.split(";")[0]?.trim().toLowerCase() ?? "";
   const normalized = declaredBase === "image/jpg" ? "image/jpeg" : declaredBase;
-  if (normalized === sniffed) return null;
+  if (normalized === sniffed) {
+    return null;
+  }
   return `Declared type ${declaredBase} does not match the file contents (${sniffed}).`;
 }

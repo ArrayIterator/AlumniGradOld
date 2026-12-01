@@ -353,7 +353,9 @@ export const TIMEZONES_BY_REGION: Record<TimezoneRegion, readonly TimezoneEntry[
  * @returns `true` when `Intl.DateTimeFormat` accepts the identifier.
  */
 export function isValidTimezone(id: string): boolean {
-  if (typeof id !== "string" || id.length === 0) return false;
+  if (typeof id !== "string" || id.length === 0) {
+    return false;
+  }
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: id });
     return true;
@@ -393,7 +395,9 @@ function zonedParts(
   const parts = new Map(formatter.formatToParts(date).map((part) => [part.type, part.value]));
   const read = (type: Intl.DateTimeFormatPartTypes): number => {
     const value = parts.get(type);
-    if (value === undefined) throw new RangeError(`Intl.DateTimeFormat omitted ${type} for ${timeZone}.`);
+    if (value === undefined) {
+      throw new RangeError(`Intl.DateTimeFormat omitted ${type} for ${timeZone}.`);
+    }
     return Number(value);
   };
   return {
@@ -414,7 +418,9 @@ function zonedParts(
  * @throws {RangeError} when `id` is not a valid IANA identifier.
  */
 export function getTimezoneOffset(id: string, date: Date = new Date()): string {
-  if (!isValidTimezone(id)) throw new RangeError(`Unknown IANA timezone: ${id}`);
+  if (!isValidTimezone(id)) {
+    throw new RangeError(`Unknown IANA timezone: ${id}`);
+  }
   const zoned = zonedParts(date, id);
   const zonedAsUtcMs = Date.UTC(
     zoned.year,
@@ -456,7 +462,9 @@ export function resolveTimezone(
   defaultTimezone?: string | null,
 ): string {
   for (const candidate of [userTimezone, memberTimezone, defaultTimezone]) {
-    if (typeof candidate === "string" && candidate.length > 0 && isValidTimezone(candidate)) return candidate;
+    if (typeof candidate === "string" && candidate.length > 0 && isValidTimezone(candidate)) {
+      return candidate;
+    }
   }
   return DEFAULT_TIMEZONE;
 }
@@ -478,8 +486,12 @@ export function formatInTimezone(
   options: Intl.DateTimeFormatOptions = {},
 ): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
-  if (!isValidTimezone(timeZone)) throw new RangeError(`Unknown IANA timezone: ${timeZone}`);
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError(`Invalid ISO 8601 date: ${iso}`);
+  }
+  if (!isValidTimezone(timeZone)) {
+    throw new RangeError(`Unknown IANA timezone: ${timeZone}`);
+  }
   // `dateStyle` / `timeStyle` cannot be combined with `timeZoneName`, so the
   // default is spelled out field-by-field and any dateStyle/timeStyle the
   // caller passed is dropped rather than throwing.
@@ -524,14 +536,17 @@ const DURATION_PATTERN = /^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(
  */
 export function parseIsoDuration(value: string): IsoDuration {
   const match = DURATION_PATTERN.exec(value);
-  if (match === null) throw new RangeError(`Invalid ISO 8601 duration: ${value}`);
+  if (match === null) {
+    throw new RangeError(`Invalid ISO 8601 duration: ${value}`);
+  }
   const weeks = match[1] === undefined ? 0 : Number(match[1]);
   const days = match[2] === undefined ? 0 : Number(match[2]);
   const hours = match[3] === undefined ? 0 : Number(match[3]);
   const minutes = match[4] === undefined ? 0 : Number(match[4]);
   const seconds = match[5] === undefined ? 0 : Number(match[5]);
-  if (weeks === 0 && days === 0 && hours === 0 && minutes === 0 && seconds === 0)
+  if (weeks === 0 && days === 0 && hours === 0 && minutes === 0 && seconds === 0) {
     throw new RangeError(`Invalid ISO 8601 duration: ${value}`);
+  }
   return { weeks, days, hours, minutes, seconds };
 }
 
@@ -550,12 +565,16 @@ export function formatIsoDuration(duration: IsoDuration): string {
     ["hours", hours],
     ["minutes", minutes],
   ] as const) {
-    if (!Number.isInteger(value) || value < 0)
+    if (!Number.isInteger(value) || value < 0) {
       throw new RangeError(`Duration ${name} must be a non-negative integer, got ${value}.`);
+    }
   }
-  if (!Number.isFinite(seconds) || seconds < 0)
+  if (!Number.isFinite(seconds) || seconds < 0) {
     throw new RangeError(`Duration seconds must be a finite non-negative number, got ${seconds}.`);
-  if (weeks === 0 && days === 0 && hours === 0 && minutes === 0 && seconds === 0) return "PT0S";
+  }
+  if (weeks === 0 && days === 0 && hours === 0 && minutes === 0 && seconds === 0) {
+    return "PT0S";
+  }
   const datePart = `${weeks > 0 ? `${weeks}W` : ""}${days > 0 ? `${days}D` : ""}`;
   const timePart = `${hours > 0 ? `${hours}H` : ""}${minutes > 0 ? `${minutes}M` : ""}${
     seconds > 0 ? `${seconds}S` : ""

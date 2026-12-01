@@ -80,8 +80,9 @@ export async function optimizeArticleImage(
   try {
     const pipeline = sharp(inputPath, { sequentialRead: true, limitInputPixels: MAX_INPUT_PIXELS });
     const meta = await pipeline.metadata();
-    if (!meta.width || !meta.height || !meta.format)
+    if (!meta.width || !meta.height || !meta.format) {
       throw new Error("Uploaded file is not a decodable image.");
+    }
     await mkdir(variantsRoot, { recursive: true });
     const out: Record<string, string> = {};
     for (const [name, width] of Object.entries(IMAGE_VARIANTS)) {
@@ -112,7 +113,9 @@ export function articleImageOptimizer(
     const optimized = await optimizeArticleImage(inputPath, variantsDir, mediaId);
     const relative = JSON.parse(optimized.variants) as Record<string, string>;
     const relPaths: Record<string, string> = {};
-    for (const [name, abs] of Object.entries(relative)) relPaths[name] = abs.slice(uploadsRoot.length + 1);
+    for (const [name, abs] of Object.entries(relative)) {
+      relPaths[name] = abs.slice(uploadsRoot.length + 1);
+    }
     return { ...optimized, variants: JSON.stringify(relPaths) };
   };
 }

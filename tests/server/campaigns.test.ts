@@ -59,7 +59,7 @@ async function boot(extra: RpcRegistry) {
     return { cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "", csrf: body.result?.csrfToken ?? "" };
   };
   const bossId = await base.userId("boss", ["superadmin"]);
-  const boss = await base.login("users", "boss@owlgraduation.example");
+  const boss = await base.login("users", "boss@alumnigrad.example");
   return { ...base, rpc, loginRaw, bossId, boss };
 }
 
@@ -94,7 +94,7 @@ describe("donation.create / donation.list", () => {
     const memberId = await createMember(
       db,
       {
-        email: "donor@owlgraduation.example",
+        email: "donor@alumnigrad.example",
         displayName: "Donor",
         organization: null,
         password: PASSWORD,
@@ -102,7 +102,7 @@ describe("donation.create / donation.list", () => {
       },
       site,
     );
-    const memberAuth = await loginRaw("members", "donor@owlgraduation.example");
+    const memberAuth = await loginRaw("members", "donor@alumnigrad.example");
     const created = await rpc("campaign.create", { title: "Beasiswa 2026", goalAmount: 100000000 }, boss);
     const campaignId = (created.result as Loose).id as string;
     await db.sql`UPDATE campaigns SET status = 'active' WHERE id = ${campaignId}`;

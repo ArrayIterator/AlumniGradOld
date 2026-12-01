@@ -8,7 +8,7 @@
   "default_locale": "id",
   "supported_locales": ["id", "en"],
   "templates": {
-    "required": ["index", "singular", "archive", "search", "404", "maintenance", "error"],
+    "required": ["index", "landing", "singular", "archive", "search", "404", "maintenance", "error"],
     "optional": ["post", "page", "announcement", "announcements", "404-search", "agenda", "events", "event"]
   },
   "config": {

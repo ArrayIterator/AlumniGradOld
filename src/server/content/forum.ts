@@ -49,7 +49,9 @@ export function encodePageCursor(t: string, id: string): string {
  * @throws {RpcError} `invalidParams` when the cursor is malformed or forged.
  */
 export function decodePageCursor(cursor: string | null, t?: Translator): PageCursor | null {
-  if (cursor === null) return null;
+  if (cursor === null) {
+    return null;
+  }
   const malformed = () =>
     new RpcError(
       RPC_ERRORS.invalidParams,
@@ -62,10 +64,13 @@ export function decodePageCursor(cursor: string | null, t?: Translator): PageCur
   } catch {
     throw malformed();
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw malformed();
-  const { t: at, id } = parsed as Record<string, unknown>;
-  if (typeof at !== "string" || typeof id !== "string" || id.length === 0 || Number.isNaN(Date.parse(at)))
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw malformed();
+  }
+  const { t: at, id } = parsed as Record<string, unknown>;
+  if (typeof at !== "string" || typeof id !== "string" || id.length === 0 || Number.isNaN(Date.parse(at))) {
+    throw malformed();
+  }
   return { t: at, id };
 }
 
@@ -213,11 +218,12 @@ export async function createThread(
   t?: Translator,
 ): Promise<{ thread: ForumThread; post: ForumPost }> {
   const [category] = await db.sql`SELECT id FROM forum_categories WHERE id = ${input.categoryId}`;
-  if (!category)
+  if (!category) {
     throw new RpcError(
       RPC_ERRORS.notFound,
       t?.translate(FORUM_STRINGS.categoryNotFound) ?? FORUM_STRINGS.categoryNotFound,
     );
+  }
   const body = await sanitizeHtml(input.body);
   const threadId = newId();
   const postId = newId();
@@ -229,9 +235,13 @@ export async function createThread(
       VALUES (${postId}, ${threadId}, ${authorId}, ${body}, ${now})`;
   });
   const thread = await getThread(db, threadId);
-  if (!thread) throw new Error("Thread vanished after create");
+  if (!thread) {
+    throw new Error("Thread vanished after create");
+  }
   const post = thread.posts.find((p) => p.id === postId);
-  if (!post) throw new Error("Opening post vanished after create");
+  if (!post) {
+    throw new Error("Opening post vanished after create");
+  }
   return { thread: { ...thread.thread, postCount: 1 }, post };
 }
 
@@ -253,16 +263,18 @@ export async function createPost(
   t?: Translator,
 ): Promise<ForumPost> {
   const [thread] = await db.sql`SELECT id, is_locked FROM forum_threads WHERE id = ${threadId}`;
-  if (!thread)
+  if (!thread) {
     throw new RpcError(
       RPC_ERRORS.notFound,
       t?.translate(FORUM_STRINGS.threadNotFound) ?? FORUM_STRINGS.threadNotFound,
     );
-  if (Number(thread.is_locked) === 1)
+  }
+  if (Number(thread.is_locked) === 1) {
     throw new RpcError(
       RPC_ERRORS.forbidden,
       t?.translate(FORUM_STRINGS.threadLocked) ?? FORUM_STRINGS.threadLocked,
     );
+  }
   const clean = await sanitizeHtml(body);
   const postId = newId();
   const now = toDbTime(new Date());
@@ -275,7 +287,9 @@ export async function createPost(
     SELECT p.*, u.display_name AS author_name FROM forum_posts p
     LEFT JOIN users u ON u.id = p.author_id WHERE p.id = ${postId}`;
   const post = rows[0] ? toPost(rows[0] as Record<string, unknown>) : null;
-  if (!post) throw new Error("Post vanished after create");
+  if (!post) {
+    throw new Error("Post vanished after create");
+  }
   return post;
 }
 
@@ -295,7 +309,9 @@ export async function getThread(
 ): Promise<{ thread: ForumThread; posts: ForumPost[]; nextCursor: string | null } | null> {
   const rows = await db.sql`${THREAD_SELECT(db)} WHERE t.id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   const limit = page.limit ?? 50;
   const cursor = decodePageCursor(page.cursor ?? null, t);
   const where = cursor
@@ -392,8 +408,9 @@ export async function resolveCallLocale(
   session: { scope: "users" | "members"; ownerId: string } | null,
   requested: string | null,
 ): Promise<string> {
-  if (requested !== null && /^[a-z]{2}$/.test(requested) && site.enabledLocales.includes(requested))
+  if (requested !== null && /^[a-z]{2}$/.test(requested) && site.enabledLocales.includes(requested)) {
     return requested;
+  }
   if (session) {
     try {
       const rows = (
@@ -402,7 +419,9 @@ export async function resolveCallLocale(
           : await db.sql`SELECT preferred_locale FROM members WHERE id = ${session.ownerId}`
       ) as Record<string, unknown>[];
       const preferred = rows[0]?.preferred_locale;
-      if (typeof preferred === "string" && site.enabledLocales.includes(preferred)) return preferred;
+      if (typeof preferred === "string" && site.enabledLocales.includes(preferred)) {
+        return preferred;
+      }
     } catch {
       // No `preferred_locale` column yet (migration 0002 not applied): fall through.
     }

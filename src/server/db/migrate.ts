@@ -35,7 +35,9 @@ export function splitStatements(sql: string): string[] {
     const next = sql[i + 1] as string;
     // Line comment: skip to (not including) the newline.
     if (ch === "-" && next === "-") {
-      while (i < n && sql[i] !== "\n") i++;
+      while (i < n && sql[i] !== "\n") {
+        i++;
+      }
       continue;
     }
     // Block comment: skip to the closing */.
@@ -91,7 +93,9 @@ export function splitStatements(sql: string): string[] {
       }
     }
     if (ch === ";") {
-      if (current.trim()) statements.push(current.trim());
+      if (current.trim()) {
+        statements.push(current.trim());
+      }
       current = "";
       i++;
       continue;
@@ -99,7 +103,9 @@ export function splitStatements(sql: string): string[] {
     current += ch;
     i++;
   }
-  if (current.trim()) statements.push(current.trim());
+  if (current.trim()) {
+    statements.push(current.trim());
+  }
   return statements;
 }
 
@@ -140,7 +146,9 @@ export async function migrate(db: Db, dir = MIGRATIONS_DIR): Promise<string[]> {
   for (const m of await pendingMigrations(db, dir)) {
     try {
       await db.sql.begin(async (tx) => {
-        for (const statement of splitStatements(m.sql)) await tx.unsafe(statement);
+        for (const statement of splitStatements(m.sql)) {
+          await tx.unsafe(statement);
+        }
         await tx`INSERT INTO schema_migrations (version, name) VALUES (${m.version}, ${m.name})`;
       });
     } catch (error) {

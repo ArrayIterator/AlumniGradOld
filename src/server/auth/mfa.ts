@@ -55,11 +55,15 @@ function totpFor(secretBase32: string): TOTP {
  * @returns `true` when the code matches the current, previous or next step.
  */
 export function verifyTotpCode(secretBase32: string, code: string, nowMs = Date.now()): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
+  if (!/^\d{6}$/.test(code)) {
+    return false;
+  }
   const totp = totpFor(secretBase32);
   const step = Math.floor(nowMs / 1000 / TOTP_CONFIG.periodSeconds);
   for (let delta = -TOTP_CONFIG.window; delta <= TOTP_CONFIG.window; delta += 1) {
-    if (totp.generate({ timestamp: (step + delta) * TOTP_CONFIG.periodSeconds * 1000 }) === code) return true;
+    if (totp.generate({ timestamp: (step + delta) * TOTP_CONFIG.periodSeconds * 1000 }) === code) {
+      return true;
+    }
   }
   return false;
 }
@@ -86,9 +90,10 @@ export async function enrolTotp(
   const encrypted = encryptSecret(appSecret, enrolment.secret);
   const updated = await db.sql`UPDATE mfa_totp SET secret_encrypted = ${encrypted},
     recovery_codes_hash = ${JSON.stringify(hashes)}, confirmed_at = NULL WHERE user_id = ${userId}`;
-  if (updated.count === 0)
+  if (updated.count === 0) {
     await db.sql`INSERT INTO mfa_totp (user_id, secret_encrypted, recovery_codes_hash)
       VALUES (${userId}, ${encrypted}, ${JSON.stringify(hashes)})`;
+  }
   return enrolment;
 }
 
@@ -118,13 +123,19 @@ export async function verifySecondFactor(
   const rows: { secret_encrypted: string; recovery_codes_hash: string }[] = await db.sql`
     SELECT secret_encrypted, recovery_codes_hash FROM mfa_totp WHERE user_id = ${userId}`;
   const row = rows[0];
-  if (!row) return false;
+  if (!row) {
+    return false;
+  }
   const secret = decryptSecret(appSecret, row.secret_encrypted);
-  if (verifyTotpCode(secret, code)) return true;
+  if (verifyTotpCode(secret, code)) {
+    return true;
+  }
   const hashes = JSON.parse(row.recovery_codes_hash) as string[];
   const hash = sha256Hex(code);
   const index = hashes.indexOf(hash);
-  if (index === -1) return false;
+  if (index === -1) {
+    return false;
+  }
   hashes.splice(index, 1);
   await db.sql`UPDATE mfa_totp SET recovery_codes_hash = ${JSON.stringify(hashes)} WHERE user_id = ${userId}`;
   return true;

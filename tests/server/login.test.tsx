@@ -29,7 +29,7 @@ async function seedAccounts(app: Awaited<ReturnType<typeof bootApp>>) {
   const memberId = await createMember(
     app.db,
     {
-      email: "mina@owlgraduation.example",
+      email: "mina@alumnigrad.example",
       displayName: "Mina",
       organization: null,
       password: PASSWORD,
@@ -48,10 +48,14 @@ function jarFetch(app: Awaited<ReturnType<typeof bootApp>>): typeof fetch {
   let cookie = "";
   return (async (input: string | URL, init?: RequestInit) => {
     const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined) };
-    if (cookie !== "") headers.cookie = cookie;
+    if (cookie !== "") {
+      headers.cookie = cookie;
+    }
     const res = await app.fetch(new Request(new URL(String(input), SITE), { ...init, headers }));
     const setCookie = res.headers.get("set-cookie");
-    if (setCookie !== null) cookie = setCookie.split(";")[0] ?? "";
+    if (setCookie !== null) {
+      cookie = setCookie.split(";")[0] ?? "";
+    }
     return res;
   }) as typeof fetch;
 }
@@ -84,7 +88,7 @@ describe("auth.login through real HTTP/RPC", () => {
     await seedAccounts(app);
     const { res, body } = await app.rpc("auth.login", {
       scope: "members",
-      login: "mina@owlgraduation.example",
+      login: "mina@alumnigrad.example",
       password: "not the password",
     });
     expect(res.status).toBe(200);
@@ -97,12 +101,12 @@ describe("auth.login through real HTTP/RPC", () => {
     await seedAccounts(app);
     const { res, body } = await app.rpc("auth.login", {
       scope: "members",
-      login: "mina@owlgraduation.example",
+      login: "mina@alumnigrad.example",
       password: PASSWORD,
     });
     expect(body.error).toBeUndefined();
     expect(body.result?.account.scope).toBe("members");
-    expect(body.result?.account.login).toBe("mina@owlgraduation.example");
+    expect(body.result?.account.login).toBe("mina@alumnigrad.example");
     expect(body.result?.account.displayName).toBe("Mina");
     const cookie = res.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("ag_member=");
@@ -133,7 +137,7 @@ describe("auth.login through real HTTP/RPC", () => {
   test("logout revokes the session and clears the cookie", async () => {
     const app = await bootApp();
     await seedAccounts(app);
-    const { cookie, csrf } = await app.login("members", "mina@owlgraduation.example");
+    const { cookie, csrf } = await app.login("members", "mina@alumnigrad.example");
     const out = await app.rpc("auth.logout", { scope: "members" }, { cookie, csrf });
     expect(out.body.result).toEqual({ ok: true });
     expect(out.res.headers.get("set-cookie") ?? "").toContain("ag_member=;");
@@ -147,14 +151,14 @@ describe("auth.login through real HTTP/RPC", () => {
     for (let i = 0; i < 5; i += 1) {
       const attempt = await app.rpc("auth.login", {
         scope: "members",
-        login: "mina@owlgraduation.example",
+        login: "mina@alumnigrad.example",
         password: "wrong password",
       });
       expect(attempt.body.error?.code).toBe(-32001);
     }
     const limited = await app.rpc("auth.login", {
       scope: "members",
-      login: "mina@owlgraduation.example",
+      login: "mina@alumnigrad.example",
       password: PASSWORD,
     });
     expect(limited.body.error?.code).toBe(-32029);
@@ -165,7 +169,7 @@ describe("staff MFA login", () => {
   test("mfaRequired probes enrolment without creating a session", async () => {
     const app = await bootApp();
     const { userId } = await seedAccounts(app);
-    const unknown = await app.rpc("auth.mfaRequired", { login: "nobody@owlgraduation.example" });
+    const unknown = await app.rpc("auth.mfaRequired", { login: "nobody@alumnigrad.example" });
     expect(unknown.body.result).toEqual({ required: false });
     const plain = await app.rpc("auth.mfaRequired", { login: "staff" });
     expect(plain.body.result).toEqual({ required: false });
@@ -174,7 +178,7 @@ describe("staff MFA login", () => {
       TEST_APP_SECRET,
       userId,
       "AlumniGrad",
-      "staff@owlgraduation.example",
+      "staff@alumnigrad.example",
     );
     await confirmTotp(app.db, userId);
     const enrolled = await app.rpc("auth.mfaRequired", { login: "staff" });
@@ -190,7 +194,7 @@ describe("staff MFA login", () => {
       TEST_APP_SECRET,
       userId,
       "AlumniGrad",
-      "staff@owlgraduation.example",
+      "staff@alumnigrad.example",
     );
     await confirmTotp(app.db, userId);
     const fetchImpl = jarFetch(app);
@@ -217,7 +221,7 @@ describe("staff MFA login", () => {
       TEST_APP_SECRET,
       userId,
       "AlumniGrad",
-      "staff@owlgraduation.example",
+      "staff@alumnigrad.example",
     );
     await confirmTotp(app.db, userId);
     const wrong = await app.rpc("auth.loginMfa", {
@@ -230,7 +234,7 @@ describe("staff MFA login", () => {
     expect(currentTotpCode(enrolment.secret)).not.toBe("000000");
     const members = await app.rpc("auth.loginMfa", {
       scope: "members",
-      login: "mina@owlgraduation.example",
+      login: "mina@alumnigrad.example",
       password: PASSWORD,
       code: "000000",
     });
@@ -242,14 +246,14 @@ describe("staff MFA login", () => {
     await seedAccounts(app);
     const fetchImpl = jarFetch(app);
     await expect(
-      signIn("members", "mina@owlgraduation.example", "wrong password", undefined, fetchImpl),
+      signIn("members", "mina@alumnigrad.example", "wrong password", undefined, fetchImpl),
     ).rejects.toThrow(RpcError);
-    const ok = await signIn("members", "mina@owlgraduation.example", PASSWORD, undefined, fetchImpl);
+    const ok = await signIn("members", "mina@alumnigrad.example", PASSWORD, undefined, fetchImpl);
     expect(ok.mfaRequired).toBe(false);
     expect(ok.account?.scope).toBe("members");
     expect(ok.account?.displayName).toBe("Mina");
     try {
-      await signIn("members", "mina@owlgraduation.example", "wrong password", undefined, fetchImpl);
+      await signIn("members", "mina@alumnigrad.example", "wrong password", undefined, fetchImpl);
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(RpcError);
@@ -321,9 +325,11 @@ describe("unauthenticated gate renders the sign-in form", () => {
     const app = await bootApp();
     await seedAccounts(app);
     const fetchImpl = jarFetch(app);
-    const signedIn = await signIn("members", "mina@owlgraduation.example", PASSWORD, undefined, fetchImpl);
+    const signedIn = await signIn("members", "mina@alumnigrad.example", PASSWORD, undefined, fetchImpl);
     expect(signedIn.account?.displayName).toBe("Mina");
-    if (signedIn.mfaRequired) throw new Error("expected a session, got an MFA challenge");
+    if (signedIn.mfaRequired) {
+      throw new Error("expected a session, got an MFA challenge");
+    }
     await signOut("members", signedIn.csrfToken, fetchImpl);
     const after = await app.rpc("auth.session", { scope: "members" });
     expect(after.body.result).toBeNull();

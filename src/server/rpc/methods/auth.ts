@@ -28,10 +28,11 @@ export function sessionCookie(ctx: RpcContext, scope: SessionScope, token: strin
 
 function limit(ctx: RpcContext, key: string, max: number) {
   const decision = ctx.limiter.hit(key, max, LOGIN_LIMIT.windowMs);
-  if (!decision.allowed)
+  if (!decision.allowed) {
     throw new RpcError(RPC_ERRORS.rateLimited, "Too many attempts, try again later", {
       retryAfter: decision.retryAfter,
     });
+  }
 }
 
 /**
@@ -44,7 +45,9 @@ export async function describeAccount(ctx: RpcContext, scope: SessionScope, owne
   if (scope === "users") {
     const [u] = await ctx.db
       .sql`SELECT id, email, username, display_name, color_scheme, timezone, preferred_locale FROM users WHERE id = ${ownerId}`;
-    if (!u) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
+    if (!u) {
+      throw new RpcError(RPC_ERRORS.notFound, "Account not found");
+    }
     return {
       id: u.id,
       scope,
@@ -62,7 +65,9 @@ export async function describeAccount(ctx: RpcContext, scope: SessionScope, owne
   }
   const [m] = await ctx.db
     .sql`SELECT id, email, display_name, organization, timezone, preferred_locale FROM members WHERE id = ${ownerId}`;
-  if (!m) throw new RpcError(RPC_ERRORS.notFound, "Account not found");
+  if (!m) {
+    throw new RpcError(RPC_ERRORS.notFound, "Account not found");
+  }
   return {
     id: m.id,
     scope,
@@ -87,12 +92,15 @@ export const authMethods: RpcRegistry = {
       const scope = oneOf(p, "scope", SCOPES);
       const login = str(p, "login", 254).toLowerCase();
       const password = typeof p.password === "string" ? p.password : "";
-      if (!password || password.length > 256)
+      if (!password || password.length > 256) {
         throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: password", { field: "password" });
+      }
       limit(ctx, `login:ip:${ctx.ip ?? "unknown"}`, LOGIN_LIMIT.perIp);
       limit(ctx, `login:${scope}:${login}`, LOGIN_LIMIT.perAccount);
       const ownerId = await checkCredentials(ctx.db, scope, login, password, ctx.site);
-      if (!ownerId) throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      if (!ownerId) {
+        throw new RpcError(RPC_ERRORS.unauthenticated, "Invalid credentials");
+      }
       const { token, session } = await createSession(ctx.db, scope, ownerId, {
         ip: ctx.ip,
         userAgent: ctx.req.headers.get("user-agent"),
@@ -122,7 +130,9 @@ export const authMethods: RpcRegistry = {
     async handler(p, ctx) {
       const scope = oneOf(p, "scope", SCOPES);
       const session = await findSession(ctx.db, scope, readCookie(ctx.req, SESSION_COOKIE[scope]));
-      if (!session) return null;
+      if (!session) {
+        return null;
+      }
       return {
         csrfToken: session.csrfToken,
         expiresAt: session.expiresAt,
@@ -137,8 +147,9 @@ export const authMethods: RpcRegistry = {
       const scope = oneOf(p, "scope", SCOPES);
       const session = await findSession(ctx.db, scope, readCookie(ctx.req, SESSION_COOKIE[scope]));
       if (session) {
-        if (!safeEqual(ctx.req.headers.get("x-csrf-token") ?? "", session.csrfToken))
+        if (!safeEqual(ctx.req.headers.get("x-csrf-token") ?? "", session.csrfToken)) {
           throw new RpcError(RPC_ERRORS.forbidden, "Invalid CSRF token");
+        }
         await revokeSession(ctx.db, session.id);
       }
       ctx.cookies.push(sessionCookie(ctx, scope, "", 0));
@@ -149,8 +160,9 @@ export const authMethods: RpcRegistry = {
   "member.register": method<Record<string, unknown>>({
     auth: "public",
     async handler(p, ctx) {
-      if (!ctx.site.allowMemberRegistration)
+      if (!ctx.site.allowMemberRegistration) {
         throw new RpcError(RPC_ERRORS.forbidden, "Member registration is closed");
+      }
       limit(ctx, `register:ip:${ctx.ip ?? "unknown"}`, 10);
       const id = await createMember(
         ctx.db,

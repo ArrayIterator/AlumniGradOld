@@ -88,9 +88,10 @@ describe("portable FTS via searchPublic", () => {
 
   test("paginates with a correct total", async () => {
     const db = await freshDb();
-    for (let i = 1; i <= 3; i++)
+    for (let i = 1; i <= 3; i++) {
       await db.sql`INSERT INTO articles (id, article_type, title, slug, excerpt, body, status, published_at, created_at, updated_at)
         VALUES (${`f0000000-0000-0000-0000-00000000001${i}`}, 'post', ${`Kabar ${i} Gathering`}, ${`kabar-${i}`}, 'x', 'gathering', 'published', '2026-11-20 10:00:00.000', '2026-11-20 10:00:00.000', '2026-11-20 10:00:00.000')`;
+    }
     const page = await searchPublicPage(db, "Gathering", 2, 0);
     expect(page.total).toBe(3);
     expect(page.items).toHaveLength(2);

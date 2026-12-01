@@ -66,7 +66,9 @@ export async function findSession(
   scope: SessionScope,
   token: string | undefined,
 ): Promise<Session | null> {
-  if (!token || token.length > 128) return null;
+  if (!token || token.length > 128) {
+    return null;
+  }
   const id = sha256(token);
   const now = toDbTime(new Date());
   const rows: { id: string; owner_id: string; csrf_secret: string; expires_at: unknown }[] =
@@ -80,7 +82,9 @@ export async function findSession(
           JOIN members m ON m.id = s.member_id
           WHERE s.id = ${id} AND s.scope = 'members' AND s.expires_at > ${now} AND m.status = 'active'`;
   const row = rows[0];
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     scope,
@@ -97,8 +101,11 @@ export async function revokeSession(db: Db, id: string): Promise<void> {
 
 /** Deletes every session of an owner (used after password resets and suspensions). */
 export async function revokeAllSessions(db: Db, scope: SessionScope, ownerId: string): Promise<void> {
-  if (scope === "users") await db.sql`DELETE FROM sessions WHERE scope = 'users' AND user_id = ${ownerId}`;
-  else await db.sql`DELETE FROM sessions WHERE scope = 'members' AND member_id = ${ownerId}`;
+  if (scope === "users") {
+    await db.sql`DELETE FROM sessions WHERE scope = 'users' AND user_id = ${ownerId}`;
+  } else {
+    await db.sql`DELETE FROM sessions WHERE scope = 'members' AND member_id = ${ownerId}`;
+  }
 }
 
 /** Deletes expired sessions; returns how many were removed. */

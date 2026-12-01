@@ -41,7 +41,9 @@ export async function requestPasswordReset(
       ? await db.sql`SELECT id, status FROM users WHERE email = ${emailLower}`
       : await db.sql`SELECT id, status FROM members WHERE email = ${emailLower}`;
   const row = rows[0];
-  if (row?.status !== "active") return null;
+  if (row?.status !== "active") {
+    return null;
+  }
   const token = randomToken();
   const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
   const userId = scope === "users" ? row.id : null;
@@ -62,24 +64,31 @@ export async function consumePasswordReset(
   settings: Settings,
 ): Promise<boolean> {
   const problem = validatePassword(newPassword);
-  if (problem) throw new Error(problem);
+  if (problem) {
+    throw new Error(problem);
+  }
   const hash = sha256Hex(token);
   const now = toDbTime(new Date());
   const rows: { user_id: string | null; member_id: string | null; expires_at: unknown }[] =
     await db.sql`SELECT user_id, member_id, expires_at FROM password_resets
       WHERE token_hash = ${hash} AND used_at IS NULL AND expires_at > ${now}`;
   const row = rows[0];
-  if (!row) return false;
+  if (!row) {
+    return false;
+  }
   const scope: SessionScope = row.user_id !== null ? "users" : "members";
   const ownerId = (row.user_id ?? row.member_id) as string;
   const passwordHash = await hashPassword(newPassword, settings);
   const used = await db.sql`UPDATE password_resets SET used_at = ${now}
     WHERE token_hash = ${hash} AND used_at IS NULL`;
-  if (used.count === 0) return false;
-  if (scope === "users")
+  if (used.count === 0) {
+    return false;
+  }
+  if (scope === "users") {
     await db.sql`UPDATE users SET password_hash = ${passwordHash}, updated_at = ${now} WHERE id = ${ownerId}`;
-  else
+  } else {
     await db.sql`UPDATE members SET password_hash = ${passwordHash}, updated_at = ${now} WHERE id = ${ownerId}`;
+  }
   await revokeAllSessions(db, scope, ownerId);
   return true;
 }

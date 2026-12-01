@@ -26,7 +26,9 @@ describe.skipIf(!url)("transaction-mode pooler", () => {
     try {
       const tables: { name: string }[] =
         await setup.sql`SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()`;
-      for (const { name } of tables) await setup.sql.unsafe(`DROP TABLE IF EXISTS ${name} CASCADE`);
+      for (const { name } of tables) {
+        await setup.sql.unsafe(`DROP TABLE IF EXISTS ${name} CASCADE`);
+      }
     } finally {
       await setup.close();
     }

@@ -81,9 +81,10 @@ describe("search.global", () => {
 
   test("paginates with opaque cursors and enforces the limit cap", async () => {
     const { db, rpc } = await boot(searchMethods);
-    for (let i = 1; i <= 3; i++)
+    for (let i = 1; i <= 3; i++) {
       await db.sql`INSERT INTO articles (id, article_type, title, slug, excerpt, body, status, published_at, created_at, updated_at)
         VALUES (${`e0000000-0000-0000-0000-00000000001${i}`}, 'post', ${`Kabar ${i} Gathering`}, ${`kabar-${i}`}, 'x', 'gathering', 'published', '2026-11-20 10:00:00.000', '2026-11-20 10:00:00.000', '2026-11-20 10:00:00.000')`;
+    }
     const page1 = await rpc("search.global", { q: "Gathering", limit: 2 });
     expect((((page1.result as Loose).items as unknown[]) ?? []).length).toBe(2);
     expect(typeof page1.result?.nextCursor).toBe("string");

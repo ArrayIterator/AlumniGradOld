@@ -174,7 +174,7 @@ describe("email providers", () => {
   test("provider config encrypts and decrypts", async () => {
     const db = await freshDb();
     try {
-      const config = { apiKey: "key-123", from: "noreply@owlgraduation.example" };
+      const config = { apiKey: "key-123", from: "noreply@alumnigrad.example" };
       await db.sql`INSERT INTO email_providers (id, kind, config_encrypted, is_active)
         VALUES (${newId()}, 'resend', ${encryptSecret(SECRET, JSON.stringify(config))}, 1)`;
       const [provider] = await listEmailProviders(db);
@@ -201,7 +201,7 @@ describe("email providers", () => {
     const db = await freshDb();
     try {
       await db.sql`INSERT INTO email_providers (id, kind, config_encrypted, is_active)
-        VALUES (${newId()}, 'resend', ${encryptSecret(SECRET, JSON.stringify({ apiKey: "re_123", from: "noreply@owlgraduation.example" }))}, 1)`;
+        VALUES (${newId()}, 'resend', ${encryptSecret(SECRET, JSON.stringify({ apiKey: "re_123", from: "noreply@alumnigrad.example" }))}, 1)`;
       const seen: { url: string; body: string }[] = [];
       globalThis.fetch = (async (url: string, init?: RequestInit) => {
         seen.push({ url, body: String(init?.body ?? "") });
@@ -223,7 +223,7 @@ describe("email providers", () => {
     const db = await freshDb();
     try {
       await db.sql`INSERT INTO email_providers (id, kind, config_encrypted, is_active)
-        VALUES (${newId()}, 'ses', ${encryptSecret(SECRET, JSON.stringify({ accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", region: "us-east-1", from: "noreply@owlgraduation.example" }))}, 1)`;
+        VALUES (${newId()}, 'ses', ${encryptSecret(SECRET, JSON.stringify({ accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", region: "us-east-1", from: "noreply@alumnigrad.example" }))}, 1)`;
       const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
       globalThis.fetch = (async (url: string, init?: RequestInit) => {
         seen.push({ url, headers: init?.headers as Record<string, string>, body: String(init?.body ?? "") });

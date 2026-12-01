@@ -23,11 +23,15 @@ const memoryCost = (cost: Argon2Cost) => Math.max(cost.argonMemoryKib, ARGON2ID_
  * @returns an error message, or `null`.
  */
 export function validatePassword(password: unknown): string | null {
-  if (typeof password !== "string") return "Password is required.";
-  if (password.length < PASSWORD_LIMITS.min)
+  if (typeof password !== "string") {
+    return "Password is required.";
+  }
+  if (password.length < PASSWORD_LIMITS.min) {
     return `Password must be at least ${PASSWORD_LIMITS.min} characters.`;
-  if (password.length > PASSWORD_LIMITS.max)
+  }
+  if (password.length > PASSWORD_LIMITS.max) {
     return `Password must be at most ${PASSWORD_LIMITS.max} characters.`;
+  }
   return null;
 }
 
@@ -63,6 +67,8 @@ export async function verifyPassword(password: string, hash: string | null): Pro
 /** True when a stored hash was produced with weaker settings than the current ones. */
 export function needsRehash(hash: string, cost: Argon2Cost): boolean {
   const match = /^\$argon2id\$v=\d+\$m=(\d+),t=(\d+),p=\d+\$/.exec(hash);
-  if (!match) return true;
+  if (!match) {
+    return true;
+  }
   return Number(match[1]) < memoryCost(cost) || Number(match[2]) < ARGON2_TIME_COST;
 }

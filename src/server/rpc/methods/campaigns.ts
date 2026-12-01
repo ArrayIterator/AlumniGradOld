@@ -36,11 +36,12 @@ export const campaignMethods: RpcRegistry = {
     module: "campaigns",
     async handler(p, ctx) {
       const campaign = await getCampaign(ctx.db, str(p, "id", 36));
-      if (!campaign)
+      if (!campaign) {
         throw new RpcError(
           RPC_ERRORS.notFound,
           await translateModuleMessage(ctx.db, "campaigns.campaign.notFound", ctx.site.defaultLocale),
         );
+      }
       return campaign;
     },
   }),
@@ -52,12 +53,13 @@ export const campaignMethods: RpcRegistry = {
     async handler(p, ctx) {
       const actor = ctx.session?.ownerId ?? "";
       const endsAt = optStr(p, "endsAt", 40);
-      if (endsAt !== null && Number.isNaN(Date.parse(endsAt)))
+      if (endsAt !== null && Number.isNaN(Date.parse(endsAt))) {
         throw new RpcError(
           RPC_ERRORS.invalidParams,
           await translateModuleMessage(ctx.db, "campaigns.campaign.invalidEndsAt", ctx.site.defaultLocale),
           { field: "endsAt" },
         );
+      }
       const campaign = await createCampaign(
         ctx.db,
         {

@@ -79,7 +79,9 @@ let requestSeq = 0;
  * @throws {Error} when `method` is not a categorized `<domain>.<action>` name.
  */
 export function buildRpcPayload(method: string, params: Record<string, unknown> = {}): RpcRequest {
-  if (!isRpcMethod(method)) throw new Error(`Invalid RPC method name: ${method}`);
+  if (!isRpcMethod(method)) {
+    throw new Error(`Invalid RPC method name: ${method}`);
+  }
   requestSeq += 1;
   return { jsonrpc: "2.0", method, params, id: requestSeq };
 }
@@ -97,11 +99,15 @@ export function parseRpcResponse(response: unknown, id: number): unknown {
     throw new Error("Malformed JSON-RPC response");
   }
   const res = response as RpcResponse;
-  if (res.id !== id) throw new Error(`JSON-RPC id mismatch: expected ${id}, got ${String(res.id)}`);
+  if (res.id !== id) {
+    throw new Error(`JSON-RPC id mismatch: expected ${id}, got ${String(res.id)}`);
+  }
   if (res.error !== undefined) {
     throw new RpcError(res.error.code, res.error.message, res.error.data);
   }
-  if (!("result" in res)) throw new Error("JSON-RPC response has neither result nor error");
+  if (!("result" in res)) {
+    throw new Error("JSON-RPC response has neither result nor error");
+  }
   return res.result;
 }
 
@@ -122,14 +128,18 @@ export async function callRpc<T>(
 ): Promise<T> {
   const payload = buildRpcPayload(method, params);
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (csrfToken !== undefined) headers["x-csrf-token"] = csrfToken;
+  if (csrfToken !== undefined) {
+    headers["x-csrf-token"] = csrfToken;
+  }
   const res = await fetchImpl("/api/rpc", {
     method: "POST",
     headers,
     credentials: "same-origin",
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`RPC transport failed: HTTP ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`RPC transport failed: HTTP ${res.status}`);
+  }
   const body: unknown = await res.json();
   return parseRpcResponse(body, payload.id) as T;
 }

@@ -136,7 +136,9 @@ export function decodeCursor(
   cursor: string | null,
   t?: Translator,
 ): { createdAt: string; id: string } | null {
-  if (cursor === null) return null;
+  if (cursor === null) {
+    return null;
+  }
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (
@@ -145,8 +147,9 @@ export function decodeCursor(
       typeof (parsed as Record<string, unknown>).t !== "string" ||
       typeof (parsed as Record<string, unknown>).id !== "string" ||
       Number.isNaN(Date.parse((parsed as Record<string, unknown>).t as string))
-    )
+    ) {
       throw new Error("bad cursor");
+    }
     return {
       createdAt: (parsed as Record<string, unknown>).t as string,
       id: (parsed as Record<string, unknown>).id as string,
@@ -170,9 +173,13 @@ export function nextCursorFor<T extends { id: string; createdAt: string | null }
   page: readonly T[],
   limit: number,
 ): string | null {
-  if (page.length <= limit) return null;
+  if (page.length <= limit) {
+    return null;
+  }
   const last = page[limit - 1];
-  if (!last?.createdAt) return null;
+  if (!last?.createdAt) {
+    return null;
+  }
   return encodeCursor(last.createdAt, last.id);
 }
 
@@ -198,33 +205,38 @@ export function validateLayout(raw: unknown, t?: Translator): CertificateLayout 
       });
     }
   }
-  if (!isRecord(parsed))
+  if (!isRecord(parsed)) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid template layout: must be an object"), {
       field: "layout",
     });
+  }
   const width = parsed.width;
   const height = parsed.height;
-  if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || width > 5000)
+  if (typeof width !== "number" || !Number.isFinite(width) || width <= 0 || width > 5000) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid template layout: width must be 1–5000"), {
       field: "layout",
     });
-  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0 || height > 5000)
+  }
+  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0 || height > 5000) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid template layout: height must be 1–5000"), {
       field: "layout",
     });
-  if (!Array.isArray(parsed.fields))
+  }
+  if (!Array.isArray(parsed.fields)) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid template layout: fields must be an array"), {
       field: "layout",
     });
+  }
   const fields: CertificateField[] = parsed.fields.map((entry: unknown, i: number) => {
-    if (!isRecord(entry))
+    if (!isRecord(entry)) {
       throw new RpcError(
         RPC_ERRORS.invalidParams,
         msg(t, "Invalid template layout: field {{index}} must be an object", { index: i }),
         { field: "layout" },
       );
+    }
     const key = entry.key;
-    if (typeof key !== "string" || !(CERTIFICATE_FIELD_KEYS as readonly string[]).includes(key))
+    if (typeof key !== "string" || !(CERTIFICATE_FIELD_KEYS as readonly string[]).includes(key)) {
       throw new RpcError(
         RPC_ERRORS.invalidParams,
         msg(t, "Invalid template layout: field {{index}} key must be one of {{keys}}", {
@@ -233,9 +245,10 @@ export function validateLayout(raw: unknown, t?: Translator): CertificateLayout 
         }),
         { field: "layout" },
       );
+    }
     for (const axis of ["x", "y"] as const) {
       const value = entry[axis];
-      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1000)
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1000) {
         throw new RpcError(
           RPC_ERRORS.invalidParams,
           msg(t, "Invalid template layout: field {{index}} {{axis}} must be a number in 0–1000", {
@@ -244,21 +257,24 @@ export function validateLayout(raw: unknown, t?: Translator): CertificateLayout 
           }),
           { field: "layout" },
         );
+      }
     }
     const size = entry.size === undefined ? 24 : entry.size;
-    if (typeof size !== "number" || !Number.isFinite(size) || size < 6 || size > 120)
+    if (typeof size !== "number" || !Number.isFinite(size) || size < 6 || size > 120) {
       throw new RpcError(
         RPC_ERRORS.invalidParams,
         msg(t, "Invalid template layout: field {{index}} size must be 6–120", { index: i }),
         { field: "layout" },
       );
+    }
     const align = entry.align === undefined ? "center" : entry.align;
-    if (align !== "left" && align !== "center" && align !== "right")
+    if (align !== "left" && align !== "center" && align !== "right") {
       throw new RpcError(
         RPC_ERRORS.invalidParams,
         msg(t, "Invalid template layout: field {{index}} align must be left, center or right", { index: i }),
         { field: "layout" },
       );
+    }
     return { key: key as CertificateFieldKey, x: entry.x as number, y: entry.y as number, size, align };
   });
   return { width, height, fields };
@@ -396,7 +412,9 @@ function toCertificate(r: Record<string, unknown>, secret: string): Certificate 
 export async function getTemplate(db: Db, id: string, t?: Translator): Promise<CertificateTemplate | null> {
   const rows = await db.sql`SELECT * FROM certificate_templates WHERE id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: String(row.id),
     name: String(row.name),
@@ -505,7 +523,9 @@ export async function persistCertificatePdf(
       m.byte_size AS byte_size, m.sha256 AS sha256
     FROM certificates c LEFT JOIN media m ON m.id = c.file_media_id WHERE c.id = ${input.certificateId}`;
   const existingRow = existing[0] as Record<string, unknown> | undefined;
-  if (!existingRow) throw new Error("Certificate not found for PDF persistence");
+  if (!existingRow) {
+    throw new Error("Certificate not found for PDF persistence");
+  }
   if (typeof existingRow.file_media_id === "string") {
     return {
       mediaId: existingRow.file_media_id,
@@ -536,8 +556,12 @@ export async function persistCertificatePdf(
     await db.sql`UPDATE certificates SET file_media_id = ${mediaId}
       WHERE id = ${input.certificateId} AND file_media_id IS NULL`;
   } catch (error) {
-    if (rowInserted) await db.sql`DELETE FROM media WHERE id = ${mediaId}`.catch(() => undefined);
-    if (fileWritten) await rm(absolute, { force: true }).catch(() => undefined);
+    if (rowInserted) {
+      await db.sql`DELETE FROM media WHERE id = ${mediaId}`.catch(() => undefined);
+    }
+    if (fileWritten) {
+      await rm(absolute, { force: true }).catch(() => undefined);
+    }
     throw error;
   }
   return { mediaId, storagePath, byteSize: input.pdf.byteLength, sha256: digest };
@@ -564,28 +588,35 @@ export async function issueCertificate(
   opts?: { uploadsRoot?: string; uploaderId?: string | null },
 ): Promise<{ certificate: Certificate; pdf: Uint8Array }> {
   const template = await getTemplate(db, input.templateId, t);
-  if (!template) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Certificate template not found"));
+  if (!template) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Certificate template not found"));
+  }
   const tickets = await db.sql`SELECT t.*, u.display_name AS user_name, m.display_name AS member_name,
       e.title AS event_title FROM tickets t
     LEFT JOIN users u ON u.id = t.user_id LEFT JOIN members m ON m.id = t.member_id
     LEFT JOIN events e ON e.id = t.event_id WHERE t.id = ${input.ticketId}`;
   const ticket = tickets[0] as Record<string, unknown> | undefined;
-  if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
-  if (String(ticket.status) === "revoked")
+  if (!ticket) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  }
+  if (String(ticket.status) === "revoked") {
     throw new RpcError(RPC_ERRORS.conflict, msg(t, "Ticket is revoked and cannot receive a certificate"));
+  }
   const existing =
     await db.sql`SELECT id FROM certificates WHERE ticket_id = ${input.ticketId} AND revoked_at IS NULL`;
-  if (existing.length)
+  if (existing.length) {
     throw new RpcError(RPC_ERRORS.conflict, msg(t, "Ticket already has a certificate"), {
       field: "ticketId",
     });
+  }
   const participantName =
     input.participantName ??
     String((ticket.user_name as string | null) ?? (ticket.member_name as string | null) ?? "");
-  if (!participantName)
+  if (!participantName) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: ticket has no holder name"), {
       field: "ticketId",
     });
+  }
   const year = new Date().getUTCFullYear();
   let certNumber = "";
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -596,7 +627,9 @@ export async function issueCertificate(
       break;
     }
   }
-  if (!certNumber) throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate a certificate number"));
+  if (!certNumber) {
+    throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate a certificate number"));
+  }
   const id = newId();
   const now = new Date();
   const eventId = (ticket.event_id as string | null) ?? null;
@@ -606,7 +639,9 @@ export async function issueCertificate(
       ${(ticket.user_id as string | null) ?? null}, ${(ticket.member_id as string | null) ?? null},
       ${toDbTime(now)})`;
   const certificate = await getCertificate(db, secret, id);
-  if (!certificate) throw new Error("Certificate vanished after issue");
+  if (!certificate) {
+    throw new Error("Certificate vanished after issue");
+  }
   const values: CertificateValues = {
     participantName,
     eventTitle: String((ticket.event_title as string | null) ?? ""),
@@ -630,7 +665,9 @@ export async function issueCertificate(
       throw error;
     }
     const persisted = await getCertificate(db, secret, id);
-    if (!persisted) throw new Error("Certificate vanished after PDF persistence");
+    if (!persisted) {
+      throw new Error("Certificate vanished after PDF persistence");
+    }
     return { certificate: persisted, pdf };
   }
   return { certificate, pdf };
@@ -663,7 +700,7 @@ export async function verifyCertificate(
   signature: string | null,
 ): Promise<CertificateVerification> {
   const cert = await getCertificateByNumber(db, secret, certNumber);
-  if (!cert || cert.revokedAt !== null)
+  if (!cert || cert.revokedAt !== null) {
     return {
       valid: false,
       certNumber,
@@ -673,7 +710,8 @@ export async function verifyCertificate(
       revokedAt: cert?.revokedAt ?? null,
       verifiedByHmac: false,
     };
-  if (signature === null)
+  }
+  if (signature === null) {
     return {
       valid: true,
       certNumber,
@@ -683,6 +721,7 @@ export async function verifyCertificate(
       revokedAt: null,
       verifiedByHmac: false,
     };
+  }
   const expected = certificateHmac(
     secret,
     cert.certNumber,

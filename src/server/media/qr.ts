@@ -22,7 +22,9 @@ export function ticketQrPayload(secret: string, eventId: string, code: string): 
 /** Verifies a QR payload's HMAC for one event (no database access). */
 export function verifyTicketQr(secret: string, eventId: string, payload: string): string | null {
   const dot = payload.lastIndexOf(".");
-  if (dot <= 0) return null;
+  if (dot <= 0) {
+    return null;
+  }
   const code = payload.slice(0, dot);
   const signature = payload.slice(dot + 1);
   return safeEqualHex(signTicket(secret, eventId, code), signature) ? code : null;
@@ -49,17 +51,27 @@ export async function checkinTicket(
   checkedInBy: string,
 ): Promise<TicketCheckinResult> {
   const code = verifyTicketQr(secret, eventId, payload);
-  if (code === null) return { ok: false, reason: "invalid_signature" };
+  if (code === null) {
+    return { ok: false, reason: "invalid_signature" };
+  }
   const rows: Record<string, unknown>[] = await db.sql`
     SELECT id, status FROM tickets WHERE code = ${code} AND event_id = ${eventId}`;
   const ticket = rows[0];
-  if (!ticket) return { ok: false, reason: "not_found" };
-  if (ticket.status === "revoked") return { ok: false, reason: "revoked" };
-  if (ticket.status === "checked_in") return { ok: false, reason: "already_checked_in" };
+  if (!ticket) {
+    return { ok: false, reason: "not_found" };
+  }
+  if (ticket.status === "revoked") {
+    return { ok: false, reason: "revoked" };
+  }
+  if (ticket.status === "checked_in") {
+    return { ok: false, reason: "already_checked_in" };
+  }
   const updated = await db.sql`
     UPDATE tickets SET status = 'checked_in', checked_in_at = CURRENT_TIMESTAMP, checked_in_by = ${checkedInBy}
     WHERE id = ${ticket.id} AND status = 'valid'`;
-  if (updated.count === 0) return { ok: false, reason: "already_checked_in" };
+  if (updated.count === 0) {
+    return { ok: false, reason: "already_checked_in" };
+  }
   return { ok: true, ticketId: String(ticket.id), code };
 }
 

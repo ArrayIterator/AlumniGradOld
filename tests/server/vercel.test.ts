@@ -50,24 +50,41 @@ async function traceStaticImports(entry: string, root: string): Promise<Set<stri
   /** Resolves an extensionless relative import to a file, if one exists. */
   const resolve = async (spec: string, fromDir: string): Promise<string | null> => {
     const base = join(fromDir, spec);
-    if (await exists(base)) return base;
-    for (const ext of IMPORT_EXTENSIONS) if (await exists(base + ext)) return base + ext;
-    for (const ext of IMPORT_EXTENSIONS)
-      if (await exists(join(base, `index${ext}`))) return join(base, `index${ext}`);
+    if (await exists(base)) {
+      return base;
+    }
+    for (const ext of IMPORT_EXTENSIONS) {
+      if (await exists(base + ext)) {
+        return base + ext;
+      }
+    }
+    for (const ext of IMPORT_EXTENSIONS) {
+      if (await exists(join(base, `index${ext}`))) {
+        return join(base, `index${ext}`);
+      }
+    }
     return null;
   };
   while (queue.length > 0) {
     const file = queue.pop();
-    if (file === undefined) break;
+    if (file === undefined) {
+      break;
+    }
     const rel = file.slice(root.length + 1);
-    if (traced.has(rel)) continue;
+    if (traced.has(rel)) {
+      continue;
+    }
     traced.add(rel);
     const source = await readFile(file, "utf8");
     for (const match of source.matchAll(STATIC_IMPORT)) {
       const spec = match[1];
-      if (spec === undefined) continue;
+      if (spec === undefined) {
+        continue;
+      }
       const resolved = await resolve(spec, join(file, ".."));
-      if (resolved?.startsWith(root)) queue.push(resolved);
+      if (resolved?.startsWith(root)) {
+        queue.push(resolved);
+      }
     }
   }
   return traced;
@@ -99,7 +116,9 @@ function globMatches(pattern: string, path: string): boolean {
 function expandGlobBraces(pattern: string): string[] {
   const open = pattern.indexOf("{");
   const close = pattern.indexOf("}", open + 1);
-  if (open === -1 || close === -1) return [pattern];
+  if (open === -1 || close === -1) {
+    return [pattern];
+  }
   const head = pattern.slice(0, open);
   const tail = pattern.slice(close + 1);
   return pattern
@@ -231,8 +250,9 @@ describe("vercel.json", () => {
       "src/server/config.ts",
       "src/server/db/migrate.ts",
       "src/server/http/theme-loader.ts",
-    ])
+    ]) {
       expect(traced.has(src)).toBe(true);
+    }
     // The failure mode: none of the runtime-read asset files is reachable.
     for (const asset of [
       "migrations/0001_baseline.sql",
@@ -242,8 +262,9 @@ describe("vercel.json", () => {
       "themes/default/theme.json",
       "themes/default/index.hbs",
       "themes/default/locales/en.json",
-    ])
+    ]) {
       expect(traced.has(asset)).toBe(false);
+    }
   });
 
   test("includeFiles covers every runtime-read asset file", async () => {
@@ -262,17 +283,23 @@ describe("vercel.json", () => {
     const walk = async (dir: string) => {
       for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
         const rel = `${dir}/${entry.name}`;
-        if (entry.isDirectory()) await walk(rel);
-        else files.push(rel);
+        if (entry.isDirectory()) {
+          await walk(rel);
+        } else {
+          files.push(rel);
+        }
       }
     };
-    for (const dir of ["migrations", "themes", "locales"]) await walk(dir);
+    for (const dir of ["migrations", "themes", "locales"]) {
+      await walk(dir);
+    }
     expect(files.length).toBeGreaterThan(0);
     // Every asset file must match at least one includeFiles glob, or Vercel
     // would leave it out of the function bundle. This fails on the old
     // vercel.json (no includeFiles) and passes with the fix.
-    for (const file of files)
+    for (const file of files) {
       expect(patterns.some((pattern) => pattern !== undefined && globMatches(pattern, file))).toBe(true);
+    }
   });
 
   test("the migrations dir the boot uses lists 0001-0004", async () => {
@@ -341,7 +368,9 @@ describe("server.ts smoke test", () => {
     const deadline = Date.now() + 30_000;
     let url: string | null = null;
     while (Date.now() < deadline) {
-      if (closed) break;
+      if (closed) {
+        break;
+      }
       try {
         const res = await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(1000) });
         if (res.status === 200) {
@@ -361,7 +390,9 @@ describe("server.ts smoke test", () => {
           new Promise((resolve) => proc.once("close", resolve)),
           new Promise((resolve) => setTimeout(resolve, 5000)),
         ]);
-        if (proc.exitCode === null) proc.kill("SIGKILL");
+        if (proc.exitCode === null) {
+          proc.kill("SIGKILL");
+        }
       }
       await rm(dir, { recursive: true, force: true });
     };
@@ -383,7 +414,7 @@ describe("server.ts smoke test", () => {
       // With the canonical Host, the same server answers JSON-RPC.
       const ping = await fetch(`${url}/api/rpc`, {
         method: "POST",
-        headers: { "content-type": "application/json", host: "alumni.owlgraduation.example" },
+        headers: { "content-type": "application/json", host: "alumni.alumnigrad.example" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "system.ping", params: {} }),
       });
       expect(ping.status).toBe(200);

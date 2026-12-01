@@ -9,16 +9,22 @@ import {
   TEMPLATE_SOURCES,
   type TemplateName,
 } from "../mockup/src/lib/theme-engine";
+import {
+  REQUIRED_THEME_TEMPLATES,
+  THEME_PARTIALS,
+  type ThemeManifest,
+  validateTheme,
+} from "../src/shared/theme";
 
 const ALL = new Set(Object.keys(TEMPLATE_SOURCES) as TemplateName[]);
 const only = (...names: TemplateName[]) => new Set<TemplateName>(names);
 
 const ctx = {
   site: {
-    name: "Owl Graduation",
+    name: "Alumni Grad",
     short: "OG",
     tagline: "t",
-    url: "https://alumni.owlgraduation.example",
+    url: "https://alumni.alumnigrad.example",
     lang: "en",
     year: 2026,
     navigation: [],
@@ -36,6 +42,36 @@ describe("Handlebars fallback hierarchy", () => {
   });
   test("manifest lists every shipped template exactly once", () => {
     expect(new Set([...REQUIRED_TEMPLATES, ...OPTIONAL_TEMPLATES])).toEqual(ALL);
+  });
+  test("landing.hbs is required and theme validation rejects its omission", () => {
+    expect(REQUIRED_THEME_TEMPLATES).toContain("landing");
+    expect(REQUIRED_TEMPLATES).toContain("landing");
+    expect(OPTIONAL_TEMPLATES).not.toContain("landing");
+
+    const manifest: ThemeManifest = {
+      name: "Test theme",
+      slug: "test",
+      version: "1.0.0",
+      author: "Tests",
+      engine: "handlebars",
+      templates: { required: [...REQUIRED_TEMPLATES], optional: [...OPTIONAL_TEMPLATES] },
+      config: {},
+    };
+    const partials = new Set(THEME_PARTIALS);
+    const templatesWithoutLanding = new Set([...ALL].filter((name) => name !== "landing"));
+    const missingFile = validateTheme(manifest, templatesWithoutLanding, partials);
+    expect(missingFile).toContain("missing required template landing.hbs");
+    expect(resolveTemplate("landing", templatesWithoutLanding).resolved).toBe("page");
+
+    const manifestWithoutRequiredLanding: ThemeManifest = {
+      ...manifest,
+      templates: {
+        required: manifest.templates.required.filter((name) => name !== "landing"),
+        optional: [...manifest.templates.optional, "landing"],
+      },
+    };
+    const missingRule = validateTheme(manifestWithoutRequiredLanding, ALL, partials);
+    expect(missingRule).toContain("manifest must declare landing.hbs as required");
   });
   test("prefers the most specific template", () => {
     expect(resolveTemplate("announcement", ALL).resolved).toBe("announcement");
@@ -72,7 +108,7 @@ describe("rendering", () => {
     expect(resolved).toBe("post");
     expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
     expect(html).not.toContain("<script>x</script>");
-    expect(html).toContain('<link rel="canonical" href="https://alumni.owlgraduation.example/post/x">');
+    expect(html).toContain('<link rel="canonical" href="https://alumni.alumnigrad.example/post/x">');
     expect(html).toContain("<title>Hello &lt;World&gt; </title>".replace(" </title>", "</title>"));
   });
   test("renders 404 when nothing else matches", () => {

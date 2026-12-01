@@ -91,7 +91,9 @@ export function securityHeaders(nonce: string, https: boolean): Record<string, s
     "permissions-policy": "camera=(), microphone=(), geolocation=(self), payment=()",
     "cross-origin-opener-policy": "same-origin",
   };
-  if (https) headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+  if (https) {
+    headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+  }
   return headers;
 }
 
@@ -115,7 +117,9 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     try {
       return await loaded;
     } catch (error) {
-      if (slug === "default") throw error;
+      if (slug === "default") {
+        throw error;
+      }
       console.error(
         JSON.stringify({
           level: "error",
@@ -130,12 +134,18 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
 
   async function serveAsset(pathname: string): Promise<Response | null> {
     const [, , , slug, ...rest] = pathname.split("/");
-    if (!slug || !THEME_SLUG_PATTERN.test(slug) || rest.length === 0) return null;
+    if (!slug || !THEME_SLUG_PATTERN.test(slug) || rest.length === 0) {
+      return null;
+    }
     const base = join(config.themesDir, slug, "assets");
     const target = normalize(join(base, ...rest.map(decodeURIComponent)));
-    if (!target.startsWith(`${base}/`)) return null;
+    if (!target.startsWith(`${base}/`)) {
+      return null;
+    }
     const file = Bun.file(target);
-    if (!(await file.exists())) return null;
+    if (!(await file.exists())) {
+      return null;
+    }
     return new Response(file, { headers: { "cache-control": "public, max-age=31536000, immutable" } });
   }
 
@@ -153,19 +163,27 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
   ): Promise<Response> {
     const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
       Response.json(body, { status, headers: { "cache-control": "no-store", ...extra } });
-    if (req.method !== "POST") return json(parseError(), 405, { allow: "POST" });
+    if (req.method !== "POST") {
+      return json(parseError(), 405, { allow: "POST" });
+    }
     const origin = req.headers.get("origin");
-    if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin)
+    if (origin && origin !== new URL(site.siteUrl).origin && origin !== new URL(req.url).origin) {
       return json({ error: "Cross-origin request rejected" }, 403);
-    if (!req.headers.get("content-type")?.startsWith("application/json"))
+    }
+    if (!req.headers.get("content-type")?.startsWith("application/json")) {
       return json({ error: "Content-Type must be application/json" }, 415);
+    }
     const rate = limiter.hit(`rpc:${ip ?? "unknown"}`, RPC_RATE.limit, RPC_RATE.windowMs);
-    if (!rate.allowed)
+    if (!rate.allowed) {
       return json({ error: "Too many requests" }, 429, { "retry-after": String(rate.retryAfter) });
-    if (Number(req.headers.get("content-length") ?? 0) > MAX_RPC_BYTES)
+    }
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_RPC_BYTES) {
       return json({ error: "Payload too large" }, 413);
+    }
     const bytes = await req.arrayBuffer();
-    if (bytes.byteLength > MAX_RPC_BYTES) return json({ error: "Payload too large" }, 413);
+    if (bytes.byteLength > MAX_RPC_BYTES) {
+      return json({ error: "Payload too large" }, 413);
+    }
     const text = new TextDecoder().decode(bytes);
     let payload: unknown;
     try {
@@ -176,8 +194,12 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     const cookies: string[] = [];
     const result = await dispatch(registry, payload, { ...services, req, ip, correlationId, site, cookies });
     const headers = new Headers({ "cache-control": "no-store", "x-correlation-id": correlationId });
-    for (const cookie of cookies) headers.append("set-cookie", cookie);
-    if (result === null) return new Response(null, { status: 204, headers });
+    for (const cookie of cookies) {
+      headers.append("set-cookie", cookie);
+    }
+    if (result === null) {
+      return new Response(null, { status: 204, headers });
+    }
     headers.set("content-type", "application/json");
     return new Response(JSON.stringify(result), { status: 200, headers });
   }
@@ -186,9 +208,12 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     const correlationId = Bun.randomUUIDv7().replaceAll("-", "").slice(-20);
     const url = new URL(req.url);
     const ip = clientIp(req, server?.requestIP(req)?.address ?? null, config.trustProxy);
-    if (url.pathname === "/healthz") return Response.json({ ok: true, build: config.buildId });
-    if (url.pathname === "/favicon.ico")
+    if (url.pathname === "/healthz") {
+      return Response.json({ ok: true, build: config.buildId });
+    }
+    if (url.pathname === "/favicon.ico") {
       return new Response(null, { status: 204, headers: { "cache-control": "public, max-age=86400" } });
+    }
 
     const storedSite = await settings.get();
     // An unconfigured site URL means the site is global: the effective site
@@ -201,34 +226,45 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
       storedSite.hostMode === "force_redirect" &&
       isSiteUrlConfigured(storedSite.siteUrl) &&
       url.host !== canonical.host
-    )
+    ) {
       return new Response(null, {
         status: 308,
         headers: { location: `${canonical.origin}${url.pathname}${url.search}` },
       });
+    }
 
     const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
     const headers = securityHeaders(nonce, canonical.protocol === "https:");
     const withHeaders = (res: Response) => {
-      for (const [k, v] of Object.entries(headers)) if (!res.headers.has(k)) res.headers.set(k, v);
+      for (const [k, v] of Object.entries(headers)) {
+        if (!res.headers.has(k)) {
+          res.headers.set(k, v);
+        }
+      }
       res.headers.set("x-correlation-id", correlationId);
       return res;
     };
 
     let pub: PublicRequest | null = null;
     try {
-      if (url.pathname === "/api/rpc") return withHeaders(await handleRpc(req, ip, correlationId, site));
+      if (url.pathname === "/api/rpc") {
+        return withHeaders(await handleRpc(req, ip, correlationId, site));
+      }
       if (url.pathname === "/api/forum/stream") {
         // Live forum notifications (SSE). The handler owns auth (dual-scope
         // session, `forum:read` grant) and the module gate; the hub instance
         // is shared with the `forum.*` RPC publishers below.
         const streamHandler = createForumStreamHandler(services);
         const res = await streamHandler(req);
-        if (res) return withHeaders(res);
+        if (res) {
+          return withHeaders(res);
+        }
       }
       if (url.pathname.startsWith("/api/upload/")) {
         const res = await uploadHandler(req);
-        if (res) return withHeaders(res);
+        if (res) {
+          return withHeaders(res);
+        }
       }
       if (url.pathname === "/api/mcp") {
         // MCP tools bound to internal RPC run through the normal dispatcher, so
@@ -243,13 +279,16 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
             { jsonrpc: "2.0", id: 1, method: methodName, params },
             { ...services, req, ip, correlationId, site, cookies },
           )) as { result?: unknown; error?: { message?: string } } | null;
-          if (!out || "error" in out)
+          if (!out || "error" in out) {
             throw new Error(out?.error?.message ?? `RPC call failed: ${methodName}`);
+          }
           return out.result;
         };
         const mcpHandler = createMcpHandler({ ...services, dispatchRpc });
         const res = await mcpHandler(req);
-        if (res) return withHeaders(res);
+        if (res) {
+          return withHeaders(res);
+        }
       }
       if (url.pathname.startsWith("/attachments/")) {
         // OAuth has no separate HTTP route by design: the authorization server
@@ -265,17 +304,22 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
           ),
         );
       }
-      if (url.pathname.startsWith("/assets/themes/"))
+      if (url.pathname.startsWith("/assets/themes/")) {
         return withHeaders((await serveAsset(url.pathname)) ?? new Response("Not found", { status: 404 }));
+      }
       if (url.pathname.startsWith("/client/")) {
         // Built client bundle (`bun src/client/build.ts` -> `dist/client`, gitignored).
         const base = join(process.cwd(), "dist", "client");
         const target = normalize(
           join(base, ...url.pathname.slice("/client/".length).split("/").map(decodeURIComponent)),
         );
-        if (!target.startsWith(`${base}/`)) return withHeaders(new Response("Not found", { status: 404 }));
+        if (!target.startsWith(`${base}/`)) {
+          return withHeaders(new Response("Not found", { status: 404 }));
+        }
         const file = Bun.file(target);
-        if (!(await file.exists())) return withHeaders(new Response("Not found", { status: 404 }));
+        if (!(await file.exists())) {
+          return withHeaders(new Response("Not found", { status: 404 }));
+        }
         return withHeaders(
           new Response(file, { headers: { "cache-control": "public, max-age=31536000, immutable" } }),
         );
@@ -308,10 +352,11 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
           }),
         );
       }
-      if (req.method !== "GET" && req.method !== "HEAD")
+      if (req.method !== "GET" && req.method !== "HEAD") {
         return withHeaders(
           new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } }),
         );
+      }
 
       const cookieHeader = req.headers.get("cookie") ?? undefined;
       const acceptLanguage = req.headers.get("accept-language") ?? undefined;
@@ -332,13 +377,14 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
       ) => {
         // Retired `/archive/*` URLs come back as 301s from `renderPublic`;
         // the `Location` is absolutized against the request URL.
-        if (page.redirect)
+        if (page.redirect) {
           return withHeaders(
             new Response(null, {
               status: 301,
               headers: { location: new URL(page.redirect, url).toString(), ...extra },
             }),
           );
+        }
         return withHeaders(
           new Response(page.html, {
             status: page.status,
@@ -346,14 +392,15 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
           }),
         );
       };
-      if (site.maintenanceMode && !(await findSession(db, "users", readCookie(req, SESSION_COOKIE.users))))
+      if (site.maintenanceMode && !(await findSession(db, "users", readCookie(req, SESSION_COOKIE.users)))) {
         return html(maintenancePage(pub, MAINTENANCE_RETRY_AFTER), {
           "retry-after": String(MAINTENANCE_RETRY_AFTER),
         });
+      }
       // Non-HTML public feeds, served before the theme fallback: a sitemap for
       // crawlers, robots pointing at it, and the public agenda as an `.ics`
       // feed (the agenda page already links `/agenda.ics`).
-      if (url.pathname === "/sitemap.xml")
+      if (url.pathname === "/sitemap.xml") {
         return withHeaders(
           new Response(await sitemapXml(pub), {
             headers: {
@@ -362,7 +409,8 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
             },
           }),
         );
-      if (url.pathname === "/robots.txt")
+      }
+      if (url.pathname === "/robots.txt") {
         return withHeaders(
           new Response(`User-agent: *\nAllow: /\nSitemap: ${new URL(site.siteUrl).origin}/sitemap.xml\n`, {
             headers: {
@@ -371,6 +419,7 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
             },
           }),
         );
+      }
       if (url.pathname === "/agenda.ics" && pub.modules.agenda) {
         const timeZone = site.defaultTimezone;
         const items = await upcomingAgendas(db, { visibility: "public", limit: 100, timeZone });

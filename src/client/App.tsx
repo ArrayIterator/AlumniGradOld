@@ -127,11 +127,15 @@ export function App({
     const scope = route.area === "portal" ? "members" : "users";
     void loadSession(scope)
       .then((session) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         setSession(session?.account ?? null, session?.csrfToken ?? null);
       })
       .catch(() => {
-        if (!cancelled) setSession(null, null);
+        if (!cancelled) {
+          setSession(null, null);
+        }
       });
     return () => {
       cancelled = true;
@@ -151,7 +155,9 @@ export function App({
 
   /** Revokes the session server-side, clears it locally, and returns to the area sign-in page. */
   const onSignOut = async (): Promise<void> => {
-    if (account === null || csrfToken === null) return;
+    if (account === null || csrfToken === null) {
+      return;
+    }
     try {
       await signOut(account.scope, csrfToken);
     } catch {

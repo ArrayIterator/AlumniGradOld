@@ -149,7 +149,9 @@ describe("rbac", () => {
 
   test("only superadmin may change settings or modules", () => {
     for (const [slug, role] of Object.entries(SYSTEM_ROLES)) {
-      if (slug === "superadmin") continue;
+      if (slug === "superadmin") {
+        continue;
+      }
       expect(role.grants).not.toContain("settings:update");
       expect(role.grants).not.toContain("module:toggle");
     }
@@ -203,8 +205,8 @@ describe("sanitizer", () => {
   });
 
   test("keeps safe links", async () => {
-    expect(await sanitizeHtml(`<a href="https://owlgraduation.example" class="x">ok</a>`)).toBe(
-      `<a href="https://owlgraduation.example" class="x">ok</a>`,
+    expect(await sanitizeHtml(`<a href="https://alumnigrad.example" class="x">ok</a>`)).toBe(
+      `<a href="https://alumnigrad.example" class="x">ok</a>`,
     );
     expect(isSafeUrl("//evil.example")).toBe(false);
     expect(isSafeUrl(" JAVASCRIPT:alert(1)")).toBe(false);
@@ -213,17 +215,18 @@ describe("sanitizer", () => {
 
 describe("settings validation", () => {
   test("site URL must be a bare origin", () => {
-    expect(validateSiteUrl("https://alumni.owlgraduation.example")).toBeNull();
+    expect(validateSiteUrl("https://alumni.alumnigrad.example")).toBeNull();
     // Empty means the site is global (domain-agnostic), not a missing value.
     expect(validateSiteUrl("")).toBeNull();
     for (const bad of [
-      "https://alumni.owlgraduation.example/",
-      "https://u:p@alumni.owlgraduation.example",
+      "https://alumni.alumnigrad.example/",
+      "https://u:p@alumni.alumnigrad.example",
       "ftp://x.y",
       "https://x.y/path",
       "https://x.y?q=1",
-    ])
+    ]) {
       expect(validateSiteUrl(bad)).not.toBeNull();
+    }
   });
 
   test("rejects unknown keys, reserved panel slugs and weak argon settings", () => {

@@ -17,6 +17,7 @@ import { DEFAULT_TIMEZONE, isValidTimezone } from "./timezones";
 /** Logical view names a theme can implement. */
 export type TemplateName =
   | "index"
+  | "landing"
   | "singular"
   | "post"
   | "page"
@@ -35,6 +36,7 @@ export type TemplateName =
 /** Fallback chains: first existing template wins. Required templates terminate each chain. */
 export const TEMPLATE_HIERARCHY: Record<TemplateName, readonly TemplateName[]> = {
   index: ["index"],
+  landing: ["landing", "page", "singular"],
   singular: ["singular"],
   post: ["post", "singular"],
   page: ["page", "singular"],
@@ -53,6 +55,18 @@ export const TEMPLATE_HIERARCHY: Record<TemplateName, readonly TemplateName[]> =
 
 /** Every template name, in hierarchy declaration order. */
 export const TEMPLATE_NAMES = Object.keys(TEMPLATE_HIERARCHY) as TemplateName[];
+
+/** Templates that every theme manifest must declare as required. */
+export const REQUIRED_THEME_TEMPLATES = [
+  "index",
+  "landing",
+  "singular",
+  "archive",
+  "search",
+  "404",
+  "maintenance",
+  "error",
+] as const satisfies readonly TemplateName[];
 
 /** Partials every theme must ship under `partials/`. */
 export const THEME_PARTIALS = ["head", "header", "footer", "post-card"] as const;
@@ -141,7 +155,9 @@ export interface ThemeContext {
 export function resolveTemplate(view: TemplateName, available: ReadonlySet<TemplateName>) {
   const chain = TEMPLATE_HIERARCHY[view];
   const resolved = chain.find((t) => available.has(t));
-  if (!resolved) throw new Error(`Theme is missing required template for "${view}" (${chain.join(" → ")})`);
+  if (!resolved) {
+    throw new Error(`Theme is missing required template for "${view}" (${chain.join(" → ")})`);
+  }
   return { resolved, chain };
 }
 
@@ -155,13 +171,25 @@ export function validateTheme(
   partials: ReadonlySet<string>,
 ): string[] {
   const problems: string[] = [];
-  for (const name of manifest.templates.required)
-    if (!templates.has(name)) problems.push(`missing required template ${name}.hbs`);
-  for (const name of THEME_PARTIALS)
-    if (!partials.has(name)) problems.push(`missing partial partials/${name}.hbs`);
+  for (const name of manifest.templates.required) {
+    if (!templates.has(name)) {
+      problems.push(`missing required template ${name}.hbs`);
+    }
+  }
+  for (const name of REQUIRED_THEME_TEMPLATES) {
+    if (!manifest.templates.required.includes(name)) {
+      problems.push(`manifest must declare ${name}.hbs as required`);
+    }
+  }
+  for (const name of THEME_PARTIALS) {
+    if (!partials.has(name)) {
+      problems.push(`missing partial partials/${name}.hbs`);
+    }
+  }
   for (const view of TEMPLATE_NAMES) {
-    if (!TEMPLATE_HIERARCHY[view].some((t) => templates.has(t)))
+    if (!TEMPLATE_HIERARCHY[view].some((t) => templates.has(t))) {
       problems.push(`no template can render "${view}"`);
+    }
   }
   return problems;
 }
@@ -177,7 +205,9 @@ export { DEFAULT_TIMEZONE } from "./timezones";
  * @returns the identifier when valid, otherwise {@link DEFAULT_TIMEZONE}.
  */
 export function resolveTimeZone(timeZone?: string): string {
-  if (!timeZone) return DEFAULT_TIMEZONE;
+  if (!timeZone) {
+    return DEFAULT_TIMEZONE;
+  }
   return isValidTimezone(timeZone) ? timeZone : DEFAULT_TIMEZONE;
 }
 
@@ -186,7 +216,9 @@ export function resolveTimeZone(timeZone?: string): string {
  * @returns the tag when valid, otherwise {@link DEFAULT_LOCALE}.
  */
 export function resolveLocale(locale?: string): string {
-  if (!locale) return DEFAULT_LOCALE;
+  if (!locale) {
+    return DEFAULT_LOCALE;
+  }
   try {
     new Intl.DateTimeFormat(locale);
     return locale;
@@ -217,9 +249,13 @@ export function formatDateTokens(
   fmt: string,
   opts: FormatDateOptions = {},
 ): string {
-  if (!iso) return "";
+  if (!iso) {
+    return "";
+  }
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+  if (Number.isNaN(d.getTime())) {
+    return "";
+  }
   const timeZone = resolveTimeZone(opts.timeZone);
   const locale = resolveLocale(opts.locale);
   const longParts = new Intl.DateTimeFormat(locale, {
@@ -363,19 +399,27 @@ function lookupInBundle(
   fallbackLocale: string,
   key: string,
 ): string | undefined {
-  if (!bundle) return undefined;
+  if (!bundle) {
+    return undefined;
+  }
   const nested = (bundle as TranslationDictionary)[locale];
   if (nested && typeof nested === "object") {
     const hit = nested[key];
-    if (typeof hit === "string") return hit;
+    if (typeof hit === "string") {
+      return hit;
+    }
   }
   const flat = (bundle as TranslationBundle)[key];
-  if (typeof flat === "string") return flat;
+  if (typeof flat === "string") {
+    return flat;
+  }
   if (fallbackLocale !== locale) {
     const fallbackNested = (bundle as TranslationDictionary)[fallbackLocale];
     if (fallbackNested && typeof fallbackNested === "object") {
       const hit = fallbackNested[key];
-      if (typeof hit === "string") return hit;
+      if (typeof hit === "string") {
+        return hit;
+      }
     }
   }
   return undefined;
@@ -385,7 +429,9 @@ function lookupInBundle(
 function normalizeDbOverrides(
   dbOverrides: TranslatorOptions["dbOverrides"],
 ): TranslationDictionary | undefined {
-  if (!dbOverrides) return undefined;
+  if (!dbOverrides) {
+    return undefined;
+  }
   if (Array.isArray(dbOverrides)) {
     const dict: TranslationDictionary = {};
     for (const entry of dbOverrides) {
@@ -404,7 +450,9 @@ function normalizeDbOverrides(
 
 /** Interpolates named `{{name}}` placeholders; unknown names are left untouched. */
 export function interpolateVars(text: string, vars: Record<string, string | number> | undefined): string {
-  if (!vars) return text;
+  if (!vars) {
+    return text;
+  }
   return text.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, name: string) =>
     Object.hasOwn(vars, name) ? String(vars[name]) : whole,
   );
@@ -434,7 +482,9 @@ export function createTranslator(options: TranslatorOptions): Translator {
       for (const layer of layers) {
         // Passing the same locale as its own fallback keeps each pass to one locale.
         const hit = lookupInBundle(layer, loc, loc, key);
-        if (hit !== undefined) return hit;
+        if (hit !== undefined) {
+          return hit;
+        }
       }
     }
     return undefined;
@@ -467,7 +517,9 @@ export function createTranslator(options: TranslatorOptions): Translator {
 export const ogLocaleTag = (locale: string): string => {
   const known: Record<string, string> = { id: "id_ID", en: "en_US" };
   const hit = known[locale.toLowerCase()];
-  if (hit) return hit;
+  if (hit) {
+    return hit;
+  }
   const [lang = locale, region] = locale.split("-");
   return region
     ? `${lang.toLowerCase()}_${region.toUpperCase()}`
@@ -525,7 +577,9 @@ export function scanThemeStrings(sources: Readonly<Record<string, string>>): Sca
         index.set(key, entry);
         found.push(entry);
       }
-      if (!entry.templates.includes(`${template}.hbs`)) entry.templates.push(`${template}.hbs`);
+      if (!entry.templates.includes(`${template}.hbs`)) {
+        entry.templates.push(`${template}.hbs`);
+      }
     }
   }
   return found;
@@ -607,8 +661,12 @@ function helperVars(
 ): Record<string, string | number> {
   const vars: Record<string, string | number> = {};
   for (const [key, value] of Object.entries(helperOptions.hash as Record<string, unknown>)) {
-    if (reserved.includes(key)) continue;
-    if (typeof value === "string" || typeof value === "number") vars[key] = value;
+    if (reserved.includes(key)) {
+      continue;
+    }
+    if (typeof value === "string" || typeof value === "number") {
+      vars[key] = value;
+    }
   }
   return vars;
 }
@@ -693,7 +751,9 @@ export function createThemeRuntime(options: ThemeRuntimeOptions): ThemeRuntime {
     "pagination",
     function (this: { pagination?: { page: number; pages: number; base: string } }) {
       const p = this.pagination;
-      if (!p || p.pages < 2) return "";
+      if (!p || p.pages < 2) {
+        return "";
+      }
       const links = Array.from({ length: p.pages }, (_, i) =>
         i + 1 === p.page
           ? `<span class="current" aria-current="page">${i + 1}</span>`
@@ -757,7 +817,9 @@ export function createThemeRuntime(options: ThemeRuntimeOptions): ThemeRuntime {
       let fn = compiled.get(resolved);
       if (!fn) {
         const source = options.templates[resolved];
-        if (source === undefined) throw new Error(`Template "${resolved}" is not part of this theme`);
+        if (source === undefined) {
+          throw new Error(`Template "${resolved}" is not part of this theme`);
+        }
         fn = hb.compile(source);
         compiled.set(resolved, fn);
       }

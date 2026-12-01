@@ -74,7 +74,9 @@ export function clientChannelName(buildId: string): string {
 
 /** Creates the channel for `buildId`, or `null` when `BroadcastChannel` is unavailable. */
 export function createClientChannel(buildId: string): BroadcastChannel | null {
-  if (typeof BroadcastChannel === "undefined") return null;
+  if (typeof BroadcastChannel === "undefined") {
+    return null;
+  }
   return new BroadcastChannel(clientChannelName(buildId));
 }
 

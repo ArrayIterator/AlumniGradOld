@@ -90,7 +90,9 @@ export function slaDueAt(slaHours: number, from: Date): string {
 export async function getCategory(db: Db, id: string): Promise<SupportCategory | null> {
   const rows = await db.sql`SELECT * FROM support_categories WHERE id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return { id: String(row.id), name: String(row.name), slaHours: toNumber(row.sla_hours) };
 }
 
@@ -107,18 +109,21 @@ export async function assertTicketLinks(
 ): Promise<void> {
   if (links.eventId) {
     const rows = await db.sql`SELECT id FROM events WHERE id = ${links.eventId}`;
-    if (!rows.length)
+    if (!rows.length) {
       throw new RpcError(RPC_ERRORS.notFound, msg(t, "Event not found"), { field: "eventId" });
+    }
   }
   if (links.productId) {
     const rows = await db.sql`SELECT id FROM products WHERE id = ${links.productId}`;
-    if (!rows.length)
+    if (!rows.length) {
       throw new RpcError(RPC_ERRORS.notFound, msg(t, "Product not found"), { field: "productId" });
+    }
   }
   if (links.invoiceId) {
     const rows = await db.sql`SELECT id FROM invoices WHERE id = ${links.invoiceId}`;
-    if (!rows.length)
+    if (!rows.length) {
       throw new RpcError(RPC_ERRORS.notFound, msg(t, "Invoice not found"), { field: "invoiceId" });
+    }
   }
 }
 
@@ -183,7 +188,9 @@ export async function getTicket(db: Db, id: string): Promise<SupportTicket | nul
  * @param ticket - ticket to test.
  */
 export function canSeeTicket(scope: RequesterScope, ownerId: string, ticket: SupportTicket): boolean {
-  if (scope === "users") return true;
+  if (scope === "users") {
+    return true;
+  }
   return ticket.requesterMemberId === ownerId;
 }
 
@@ -258,8 +265,9 @@ export async function createTicket(
   t?: Translator,
 ): Promise<SupportTicket> {
   const category = await getCategory(db, input.categoryId);
-  if (!category)
+  if (!category) {
     throw new RpcError(RPC_ERRORS.notFound, msg(t, "Support category not found"), { field: "categoryId" });
+  }
   await assertTicketLinks(
     db,
     { eventId: input.eventId, productId: input.productId, invoiceId: input.invoiceId },
@@ -274,7 +282,9 @@ export async function createTicket(
       break;
     }
   }
-  if (!ticketNumber) throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate a ticket number"));
+  if (!ticketNumber) {
+    throw new RpcError(RPC_ERRORS.conflict, msg(t, "Could not allocate a ticket number"));
+  }
   const id = newId();
   const now = new Date();
   const due = slaDueAt(category.slaHours, now);
@@ -289,7 +299,9 @@ export async function createTicket(
         ${input.body}, 0, ${toDbTime(now)})`;
   });
   const ticket = await getTicket(db, id);
-  if (!ticket) throw new Error("Ticket vanished after create");
+  if (!ticket) {
+    throw new Error("Ticket vanished after create");
+  }
   return ticket;
 }
 
@@ -325,7 +337,9 @@ export async function getThread(
   includeInternal: boolean,
 ): Promise<SupportThread | null> {
   const ticket = await getTicket(db, ticketId);
-  if (!ticket) return null;
+  if (!ticket) {
+    return null;
+  }
   return { ticket, messages: await listMessages(db, ticketId, includeInternal) };
 }
 
@@ -354,24 +368,30 @@ export async function addMessage(
   input: AddMessageInput,
   t?: Translator,
 ): Promise<SupportMessage> {
-  if (input.isInternal && scope !== "users")
+  if (input.isInternal && scope !== "users") {
     throw new RpcError(RPC_ERRORS.forbidden, msg(t, "Members cannot send internal notes"));
+  }
   const ticket = await getTicket(db, input.ticketId);
-  if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  if (!ticket) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  }
   const id = newId();
   const now = toDbTime(new Date());
   await db.sql.begin(async (tx) => {
     await tx`INSERT INTO support_messages (id, ticket_id, author_user_id, author_member_id, body, is_internal, created_at)
       VALUES (${id}, ${input.ticketId}, ${scope === "users" ? ownerId : null},
         ${scope === "members" ? ownerId : null}, ${input.body}, ${input.isInternal ? 1 : 0}, ${now})`;
-    if (ticket.status === "resolved" || ticket.status === "closed")
+    if (ticket.status === "resolved" || ticket.status === "closed") {
       await tx`UPDATE support_tickets SET status = 'open' WHERE id = ${input.ticketId}`;
+    }
   });
   const rows = await db.sql`SELECT m.*, COALESCE(u.display_name, mb.display_name, '') AS author_name
     FROM support_messages m LEFT JOIN users u ON u.id = m.author_user_id
     LEFT JOIN members mb ON mb.id = m.author_member_id WHERE m.id = ${id}`;
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) throw new Error("Message vanished after insert");
+  if (!row) {
+    throw new Error("Message vanished after insert");
+  }
   return toMessage(row);
 }
 
@@ -388,13 +408,18 @@ export async function assignTicket(
   t?: Translator,
 ): Promise<SupportTicket> {
   const ticket = await getTicket(db, ticketId);
-  if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  if (!ticket) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  }
   const users = await db.sql`SELECT id FROM users WHERE id = ${assigneeId}`;
-  if (!users.length)
+  if (!users.length) {
     throw new RpcError(RPC_ERRORS.notFound, msg(t, "Assignee user not found"), { field: "assigneeId" });
+  }
   await db.sql`UPDATE support_tickets SET assignee_id = ${assigneeId} WHERE id = ${ticketId}`;
   const updated = await getTicket(db, ticketId);
-  if (!updated) throw new Error("Ticket vanished after assign");
+  if (!updated) {
+    throw new Error("Ticket vanished after assign");
+  }
   return updated;
 }
 
@@ -411,9 +436,13 @@ export async function setTicketStatus(
   t?: Translator,
 ): Promise<SupportTicket> {
   const ticket = await getTicket(db, ticketId);
-  if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  if (!ticket) {
+    throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
+  }
   await db.sql`UPDATE support_tickets SET status = ${status} WHERE id = ${ticketId}`;
   const updated = await getTicket(db, ticketId);
-  if (!updated) throw new Error("Ticket vanished after status change");
+  if (!updated) {
+    throw new Error("Ticket vanished after status change");
+  }
   return updated;
 }

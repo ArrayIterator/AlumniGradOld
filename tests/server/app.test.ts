@@ -94,7 +94,9 @@ describe("authentication and sessions", () => {
   test("wrong passwords fail and repeated attempts are rate limited", async () => {
     const attempt = () =>
       app.rpc("auth.login", { scope: "users", login: "victim", password: "wrong password" });
-    for (let i = 0; i < 5; i++) expect((await attempt()).body.error?.code).toBe(RPC_ERRORS.unauthenticated);
+    for (let i = 0; i < 5; i++) {
+      expect((await attempt()).body.error?.code).toBe(RPC_ERRORS.unauthenticated);
+    }
     const blocked = await attempt();
     expect(blocked.body.error?.code).toBe(RPC_ERRORS.rateLimited);
     expect(blocked.body.error?.data.retryAfter).toBeGreaterThan(0);
@@ -169,7 +171,7 @@ describe("json-rpc", () => {
       const res = await app.rpc(
         "user.create",
         {
-          email: `x${role.length}@owlgraduation.example`,
+          email: `x${role.length}@alumnigrad.example`,
           username: `x${role.length}x`,
           displayName: "X",
           password: PASSWORD,
@@ -185,7 +187,7 @@ describe("json-rpc", () => {
     const password = ` ${PASSWORD} `;
     const created = await app.rpc(
       "user.create",
-      { email: "space@owlgraduation.example", username: "spacey", displayName: "S", password },
+      { email: "space@alumnigrad.example", username: "spacey", displayName: "S", password },
       admin,
     );
     expect(created.body.error).toBeUndefined();
@@ -199,14 +201,14 @@ describe("json-rpc", () => {
     expect(first.body.error?.data.risks).toEqual(["host_mode_allow_any"]);
     const invalid = await app.rpc("setting.update", { patch: { panelSlug: "portal" } }, admin);
     expect(invalid.body.error?.data.errors.panelSlug).toBeDefined();
-    const ok = await app.rpc("setting.update", { patch: { siteName: "Owl Graduation" } }, admin);
-    expect(ok.body.result.siteName).toBe("Owl Graduation");
+    const ok = await app.rpc("setting.update", { patch: { siteName: "Alumni Grad" } }, admin);
+    expect(ok.body.result.siteName).toBe("Alumni Grad");
     const log = await app.rpc("audit.list", { resourceType: "settings" }, admin);
     expect(log.body.result.total).toBeGreaterThanOrEqual(1);
     expect(log.body.result.items[0]).toMatchObject({
       action: "setting.update",
       before: { siteName: expect.any(String) },
-      after: { siteName: "Owl Graduation" },
+      after: { siteName: "Alumni Grad" },
     });
   });
 
@@ -278,7 +280,7 @@ describe("articles and public rendering", () => {
     expect(html).toContain("<p>See you</p>");
     expect(html).not.toContain("alert(1)");
     expect(html).toContain(
-      '<link rel="canonical" href="https://alumni.owlgraduation.example/post/reunion-2026">',
+      '<link rel="canonical" href="https://alumni.alumnigrad.example/post/reunion-2026">',
     );
     expect(await (await app.get("/category/stories")).text()).toContain("/post/reunion-2026");
     expect(await (await app.get("/search?q=reunion")).text()).toContain("/post/reunion-2026");

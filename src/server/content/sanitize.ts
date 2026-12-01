@@ -86,7 +86,9 @@ export async function sanitizeHtml(html: string): Promise<string> {
     .on("*", {
       element(el) {
         const tag = el.tagName.toLowerCase();
-        if (DROPPED_TAGS.includes(tag)) return;
+        if (DROPPED_TAGS.includes(tag)) {
+          return;
+        }
         if (!ALLOWED_TAGS.has(tag)) {
           el.removeAndKeepContent();
           return;
@@ -94,9 +96,13 @@ export async function sanitizeHtml(html: string): Promise<string> {
         const allowed = new Set([...(ALLOWED_ATTRS[tag] ?? []), ...(ALLOWED_ATTRS["*"] ?? [])]);
         for (const [name, value] of [...el.attributes]) {
           const keep = allowed.has(name) && (name !== "href" && name !== "src" ? true : isSafeUrl(value));
-          if (!keep) el.removeAttribute(name);
+          if (!keep) {
+            el.removeAttribute(name);
+          }
         }
-        if (tag === "a" && el.getAttribute("target")) el.setAttribute("rel", "noopener noreferrer");
+        if (tag === "a" && el.getAttribute("target")) {
+          el.setAttribute("rel", "noopener noreferrer");
+        }
       },
     })
     .onDocument({ comments: (c) => void c.remove() });

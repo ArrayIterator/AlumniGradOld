@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AlumniGrad Logo 1 - Simple Alumni and Grade">
-  <!-- Square, flat navy, no gradient, no construction -->
-  <rect width="512" height="512" rx="112" fill="#0F2A44"/>
-  <!-- Grade: one simple A shape -->
-  <path d="M136 400 L256 124 L376 400 L324 400 L256 208 L188 400 Z" fill="#FFFFFF"/>
-  <!-- Alumni: one simple dot, a person on top of the A -->
-  <circle cx="256" cy="104" r="20" fill="#E9A426"/>
-</svg>

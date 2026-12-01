@@ -26,11 +26,14 @@ const REDACTED = /pass(word)?|secret|token|hash|key$/i;
 
 /** Deep-copies a snapshot with secret-looking fields masked. */
 export function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === "object")
+  if (Array.isArray(value)) {
+    return value.map(redact);
+  }
+  if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, REDACTED.test(k) ? "[redacted]" : redact(v)]),
     );
+  }
   return value;
 }
 

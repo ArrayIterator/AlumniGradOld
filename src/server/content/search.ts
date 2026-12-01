@@ -65,11 +65,15 @@ export async function decodeSearchCursor(
   cursor: string | null | undefined,
   locale?: string,
 ): Promise<number> {
-  if (cursor === null || cursor === undefined || cursor === "") return 0;
+  if (cursor === null || cursor === undefined || cursor === "") {
+    return 0;
+  }
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     const offset = (parsed as { offset?: unknown }).offset;
-    if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) throw new Error("bad cursor");
+    if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) {
+      throw new Error("bad cursor");
+    }
     return offset;
   } catch {
     throw new RpcError(
@@ -123,18 +127,20 @@ export async function searchGlobal(
   locale?: string,
 ): Promise<{ items: SearchHit[]; total: number; nextCursor: string | null }> {
   const trimmed = term.trim();
-  if (trimmed.length === 0)
+  if (trimmed.length === 0) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "search.emptyQuery", locale),
       { field: "q" },
     );
-  if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT)
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT) {
     throw new RpcError(
       RPC_ERRORS.invalidParams,
       await translateModuleMessage(db, "search.invalidLimit", locale),
       { field: "limit" },
     );
+  }
   const wanted = new Set(types ?? SEARCH_TYPES);
   const tokens = tokenize(trimmed);
   const offset = await decodeSearchCursor(db, cursor, locale);
@@ -142,16 +148,28 @@ export async function searchGlobal(
 
   if (tokens.length > 0) {
     await syncSearchIndex(db, [...wanted] as SearchIndexType[]);
-    if (wanted.has("article")) fetched.push(...(await searchArticlesIndexed(db, tokens)));
-    if (wanted.has("event")) fetched.push(...(await searchEventsIndexed(db, tokens)));
-    if (wanted.has("job")) fetched.push(...(await searchJobsIndexed(db, tokens)));
+    if (wanted.has("article")) {
+      fetched.push(...(await searchArticlesIndexed(db, tokens)));
+    }
+    if (wanted.has("event")) {
+      fetched.push(...(await searchEventsIndexed(db, tokens)));
+    }
+    if (wanted.has("job")) {
+      fetched.push(...(await searchJobsIndexed(db, tokens)));
+    }
   } else {
     // No tokens (a lone "%", "_" or other punctuation): the index cannot
     // match, so fall back to literal LIKE matching.
     const pattern = `%${likeEscape(trimmed.toLowerCase())}%`;
-    if (wanted.has("article")) fetched.push(...(await searchArticlesLike(db, pattern)));
-    if (wanted.has("event")) fetched.push(...(await searchEventsLike(db, pattern)));
-    if (wanted.has("job")) fetched.push(...(await searchJobsLike(db, pattern)));
+    if (wanted.has("article")) {
+      fetched.push(...(await searchArticlesLike(db, pattern)));
+    }
+    if (wanted.has("event")) {
+      fetched.push(...(await searchEventsLike(db, pattern)));
+    }
+    if (wanted.has("job")) {
+      fetched.push(...(await searchJobsLike(db, pattern)));
+    }
   }
 
   fetched.sort(
@@ -180,7 +198,9 @@ async function searchArticlesIndexed(db: Db, tokens: string[]): Promise<FetchedH
 /** Fetches visible event rows for scored index hits, preserving their scores. */
 async function searchEventsIndexed(db: Db, tokens: string[]): Promise<FetchedHit[]> {
   const scored = await searchIndexed(db, "event", tokens);
-  if (scored.length === 0) return [];
+  if (scored.length === 0) {
+    return [];
+  }
   const ids = scored.map((s) => s.entityId);
   const rows = await db.sql`SELECT id, title, summary, slug, starts_at FROM events
     WHERE status = 'published' AND id IN ${db.sql(ids)}`;
@@ -190,7 +210,9 @@ async function searchEventsIndexed(db: Db, tokens: string[]): Promise<FetchedHit
 /** Fetches open job rows for scored index hits, preserving their scores. */
 async function searchJobsIndexed(db: Db, tokens: string[]): Promise<FetchedHit[]> {
   const scored = await searchIndexed(db, "job", tokens);
-  if (scored.length === 0) return [];
+  if (scored.length === 0) {
+    return [];
+  }
   const ids = scored.map((s) => s.entityId);
   const rows = await db.sql`SELECT id, title, company, posted_at FROM jobs
     WHERE status = 'open' AND id IN ${db.sql(ids)}`;
@@ -199,7 +221,9 @@ async function searchJobsIndexed(db: Db, tokens: string[]): Promise<FetchedHit[]
 
 /** Fetches visible article rows for scored index hits. */
 async function fetchArticles(db: Db, scored: SearchIndexHit[]): Promise<FetchedHit[]> {
-  if (scored.length === 0) return [];
+  if (scored.length === 0) {
+    return [];
+  }
   const ids = scored.map((s) => s.entityId);
   const rows = await db.sql`SELECT a.*, u.display_name AS author_name FROM articles a
     LEFT JOIN users u ON u.id = a.author_id

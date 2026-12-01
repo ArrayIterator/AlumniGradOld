@@ -38,8 +38,8 @@ import { freshDb } from "./helpers";
 
 const SECRET = "test-app-secret-that-is-long-enough-1234";
 const PASSWORD = "correct horse battery";
-const ORIGIN = "https://alumni.owlgraduation.example";
-const RP_ID = "alumni.owlgraduation.example";
+const ORIGIN = "https://alumni.alumnigrad.example";
+const RP_ID = "alumni.alumnigrad.example";
 /** Fixed AAGUID used by every fixture credential (bytes 01..10). */
 const AAGUID = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
@@ -154,7 +154,9 @@ function packedSignature(
   clientDataHash: Uint8Array,
 ): Uint8Array {
   const signed = Buffer.concat([Buffer.from(authData), Buffer.from(clientDataHash)]);
-  if (alg === -7) return new Uint8Array(sign(null, signed, { key, dsaEncoding: "ieee-p1363" }));
+  if (alg === -7) {
+    return new Uint8Array(sign(null, signed, { key, dsaEncoding: "ieee-p1363" }));
+  }
   return new Uint8Array(sign("sha256", signed, { key, padding: cryptoConstants.RSA_PKCS1_PADDING }));
 }
 
@@ -201,7 +203,7 @@ describe("passkey attestation verification", () => {
   test("packed self-attestation registers and stores format + AAGUID", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "self@owlgraduation.example");
+      const userId = await makeUser(db, "self@alumnigrad.example");
       const cred = newCredential();
       const storedId = await registerWith(
         db,
@@ -226,7 +228,7 @@ describe("passkey attestation verification", () => {
   test("packed self-attestation rejects a tampered signature", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "self-tamper@owlgraduation.example");
+      const userId = await makeUser(db, "self-tamper@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(db, userId, cred, "packed", (authData, clientDataHash) => {
@@ -246,7 +248,7 @@ describe("passkey attestation verification", () => {
   test("packed self-attestation rejects a non-ES256 alg", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "self-alg@owlgraduation.example");
+      const userId = await makeUser(db, "self-alg@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -269,7 +271,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c with a valid chain registers", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c@owlgraduation.example");
+      const userId = await makeUser(db, "x5c@alumnigrad.example");
       const cred = newCredential();
       const storedId = await registerWith(
         db,
@@ -293,7 +295,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c rejects a chain rooted at the wrong CA", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-wrong@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-wrong@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -317,7 +319,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c rejects a leaf signed by an unpresented root", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-unpresented@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-unpresented@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -341,7 +343,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c rejects an expired leaf certificate", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-expired@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-expired@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -365,7 +367,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c rejects a CA-flagged leaf certificate", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-ca@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-ca@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -389,7 +391,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c rejects a tampered signature", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-tamper@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-tamper@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(db, userId, cred, "packed", (authData, clientDataHash) => {
@@ -410,7 +412,7 @@ describe("passkey attestation verification", () => {
   test("packed x5c with an RSA leaf (RS256) registers", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "x5c-rsa@owlgraduation.example");
+      const userId = await makeUser(db, "x5c-rsa@alumnigrad.example");
       const cred = newCredential();
       const storedId = await registerWith(
         db,
@@ -434,7 +436,7 @@ describe("passkey attestation verification", () => {
   test("fido-u2f with a valid attestation certificate registers", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "u2f@owlgraduation.example");
+      const userId = await makeUser(db, "u2f@alumnigrad.example");
       const cred = newCredential();
       const rpIdHash = createHash("sha256").update(RP_ID).digest();
       const storedId = await registerWith(
@@ -458,7 +460,7 @@ describe("passkey attestation verification", () => {
   test("fido-u2f rejects a tampered signature", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "u2f-tamper@owlgraduation.example");
+      const userId = await makeUser(db, "u2f-tamper@alumnigrad.example");
       const cred = newCredential();
       const rpIdHash = createHash("sha256").update(RP_ID).digest();
       await expect(
@@ -479,7 +481,7 @@ describe("passkey attestation verification", () => {
   test("fido-u2f rejects a signature over a different credential id", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "u2f-other@owlgraduation.example");
+      const userId = await makeUser(db, "u2f-other@alumnigrad.example");
       const cred = newCredential();
       const other = newCredential();
       const rpIdHash = createHash("sha256").update(RP_ID).digest();
@@ -504,7 +506,7 @@ describe("passkey attestation verification", () => {
   test("fido-u2f rejects an empty certificate list", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "u2f-empty@owlgraduation.example");
+      const userId = await makeUser(db, "u2f-empty@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(
@@ -527,7 +529,7 @@ describe("passkey attestation verification", () => {
   test("platform formats that need external trust anchors are rejected", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "fmt@owlgraduation.example");
+      const userId = await makeUser(db, "fmt@alumnigrad.example");
       for (const fmt of ["android-key", "tpm", "apple", "android-safetynet"]) {
         const cred = newCredential();
         await expect(
@@ -542,7 +544,7 @@ describe("passkey attestation verification", () => {
   test("fmt none with a non-empty attestation statement is rejected", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "none-bad@owlgraduation.example");
+      const userId = await makeUser(db, "none-bad@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(db, userId, cred, "none", () => new Map<CborValue, CborValue>([["alg", -7]])),
@@ -555,7 +557,7 @@ describe("passkey attestation verification", () => {
   test("packed attestation missing sig or alg is rejected", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "packed-missing@owlgraduation.example");
+      const userId = await makeUser(db, "packed-missing@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(db, userId, cred, "packed", () => new Map<CborValue, CborValue>()),
@@ -572,7 +574,7 @@ describe("passkey attestation verification", () => {
   test("registration still rejects a wrong origin and a wrong rpIdHash", async () => {
     const db = await freshDb();
     try {
-      const userId = await makeUser(db, "origin@owlgraduation.example");
+      const userId = await makeUser(db, "origin@alumnigrad.example");
       const cred = newCredential();
       await expect(
         registerWith(db, userId, cred, "none", () => new Map<CborValue, CborValue>(), {

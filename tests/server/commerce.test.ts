@@ -12,7 +12,7 @@ import { MemoryRateLimiter } from "../../src/server/security/rate-limit";
 import { SettingsStore } from "../../src/server/settings-store";
 import { freshDb, PASSWORD } from "./helpers";
 
-const SITE = "https://alumni.owlgraduation.example";
+const SITE = "https://alumni.alumnigrad.example";
 
 type Loose = Record<string, unknown>;
 type Auth = { cookie: string; csrf: string };
@@ -52,7 +52,7 @@ async function bootE2() {
     return createUser(
       db,
       {
-        email: `${username}@owlgraduation.example`,
+        email: `${username}@alumnigrad.example`,
         username,
         displayName: username,
         password: PASSWORD,
@@ -226,8 +226,9 @@ describe("commerce", () => {
     const inv1 = await mk();
     const inv2 = await mk();
     const inv3 = await mk();
-    for (const inv of [inv1, inv2, inv3])
+    for (const inv of [inv1, inv2, inv3]) {
       expect(inv.invoiceNumber as string).toMatch(/^INV\/\d{4}\/(0[1-9]|1[0-2])\/\d{5}$/);
+    }
     const seq = [inv1, inv2, inv3].map((inv) => Number((inv.invoiceNumber as string).slice(-5)));
     expect(seq[1]).toBe((seq[0] as number) + 1);
     expect(seq[2]).toBe((seq[1] as number) + 1);

@@ -38,43 +38,49 @@ type P = Record<string, unknown>;
 const MAX_MONEY = 9007199254740991;
 
 function readItems(p: P, t: Awaited<ReturnType<typeof translatorFor>>) {
-  if (!Array.isArray(p.items))
+  if (!Array.isArray(p.items)) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: items must be an array"), {
       field: "items",
     });
+  }
   return (p.items as unknown[]).map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: items must be an array"), {
         field: "items",
       });
+    }
     const row = entry as Record<string, unknown>;
-    if (typeof row.productId !== "string" || typeof row.quantity !== "number")
+    if (typeof row.productId !== "string" || typeof row.quantity !== "number") {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: items must be an array"), {
         field: "items",
       });
+    }
     return { productId: row.productId, quantity: row.quantity };
   });
 }
 
 function readLines(p: P, t: Awaited<ReturnType<typeof translatorFor>>) {
-  if (!Array.isArray(p.lines))
+  if (!Array.isArray(p.lines)) {
     throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: lines must be an array"), {
       field: "lines",
     });
+  }
   return (p.lines as unknown[]).map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: lines must be an array"), {
         field: "lines",
       });
+    }
     const row = entry as Record<string, unknown>;
     if (
       typeof row.description !== "string" ||
       typeof row.quantity !== "number" ||
       typeof row.unitPrice !== "number"
-    )
+    ) {
       throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: lines must be an array"), {
         field: "lines",
       });
+    }
     return {
       productId: row.productId === undefined || row.productId === null ? null : String(row.productId),
       description: row.description,
@@ -96,8 +102,9 @@ export const commerceMethods: RpcRegistry = {
       try {
         const caller = await resolveCaller(ctx);
         locale = caller.locale;
-        if (caller.scope === "users" && hasGrant(caller.grants, "product:read"))
+        if (caller.scope === "users" && hasGrant(caller.grants, "product:read")) {
           status = p.status === undefined ? undefined : oneOf(p, "status", PRODUCT_STATUSES);
+        }
       } catch {
         // Anonymous callers list the public catalog; resolveCaller only throws unauthenticated.
       }
@@ -175,10 +182,11 @@ export const commerceMethods: RpcRegistry = {
     async handler(p, ctx) {
       const t = await staffTranslator(ctx, "commerce");
       const dueAt = optStr(p, "dueAt", 40);
-      if (dueAt !== null && Number.isNaN(Date.parse(dueAt)))
+      if (dueAt !== null && Number.isNaN(Date.parse(dueAt))) {
         throw new RpcError(RPC_ERRORS.invalidParams, msg(t, "Invalid params: dueAt must be an ISO date"), {
           field: "dueAt",
         });
+      }
       const invoice = await createInvoice(
         ctx.db,
         {
@@ -211,15 +219,19 @@ export const commerceMethods: RpcRegistry = {
     async handler(p, ctx) {
       const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "commerce", caller);
-      if (caller.scope === "users" && !hasGrant(caller.grants, "invoice:read"))
+      if (caller.scope === "users" && !hasGrant(caller.grants, "invoice:read")) {
         throw new RpcError(
           RPC_ERRORS.forbidden,
           msg(t, "Missing grant: {{grant}}", { grant: "invoice:read" }),
         );
+      }
       const invoice = await getInvoice(ctx.db, str(p, "id", 36));
-      if (!invoice) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Invoice not found"));
-      if (caller.scope === "members" && invoice.orderMemberId !== caller.ownerId)
+      if (!invoice) {
+        throw new RpcError(RPC_ERRORS.notFound, msg(t, "Invoice not found"));
+      }
+      if (caller.scope === "members" && invoice.orderMemberId !== caller.ownerId) {
         throw new RpcError(RPC_ERRORS.forbidden, msg(t, "You can only view your own invoices"));
+      }
       return invoice;
     },
   }),

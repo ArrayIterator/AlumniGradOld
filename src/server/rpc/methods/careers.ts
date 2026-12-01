@@ -42,11 +42,12 @@ export const careerMethods: RpcRegistry = {
     module: "careers",
     async handler(p, ctx) {
       const job = await getJob(ctx.db, str(p, "id", 36));
-      if (!job)
+      if (!job) {
         throw new RpcError(
           RPC_ERRORS.notFound,
           await translateModuleMessage(ctx.db, "careers.job.notFound", ctx.site.defaultLocale),
         );
+      }
       return job;
     },
   }),

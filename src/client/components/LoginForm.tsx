@@ -37,9 +37,15 @@ type LoginStep = "credentials" | "mfa";
 export function loginErrorMessage(error: unknown, step: LoginStep, locale: string): string {
   const t = (key: string): string => translate(locale, key);
   if (error instanceof RpcError) {
-    if (error.code === -32001) return t("Incorrect email or username, or password.");
-    if (error.code === -32029) return t("Too many sign-in attempts. Try again later.");
-    if (error.code === -32602 && step === "mfa") return t("Enter the 6-digit verification code.");
+    if (error.code === -32001) {
+      return t("Incorrect email or username, or password.");
+    }
+    if (error.code === -32029) {
+      return t("Too many sign-in attempts. Try again later.");
+    }
+    if (error.code === -32602 && step === "mfa") {
+      return t("Enter the 6-digit verification code.");
+    }
   }
   return t("Something went wrong. Please try again.");
 }
@@ -60,10 +66,16 @@ export function LoginForm({ scope, homeHref }: LoginFormProps) {
   /** Submits the current step; on success stores the session and leaves for the area home. */
   async function onSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     if (step === "credentials") {
-      if (login.trim() === "") return setError(t("Enter your email or username."));
-      if (password === "") return setError(t("Enter your password."));
+      if (login.trim() === "") {
+        return setError(t("Enter your email or username."));
+      }
+      if (password === "") {
+        return setError(t("Enter your password."));
+      }
     } else if (code.trim() === "") {
       return setError(t("Enter the 6-digit verification code."));
     }
@@ -76,7 +88,9 @@ export function LoginForm({ scope, homeHref }: LoginFormProps) {
         return;
       }
       setSession(result.account, result.csrfToken);
-      if (typeof window !== "undefined") window.location.assign(homeHref);
+      if (typeof window !== "undefined") {
+        window.location.assign(homeHref);
+      }
     } catch (caught) {
       setError(loginErrorMessage(caught, step, locale));
     } finally {

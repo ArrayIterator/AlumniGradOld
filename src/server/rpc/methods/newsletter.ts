@@ -32,12 +32,13 @@ export const newsletterMethods: RpcRegistry = {
     async handler(p, ctx) {
       const actor = ctx.session?.ownerId ?? "";
       const scheduledAt = optStr(p, "scheduledAt", 40);
-      if (scheduledAt !== null && Number.isNaN(Date.parse(scheduledAt)))
+      if (scheduledAt !== null && Number.isNaN(Date.parse(scheduledAt))) {
         throw new RpcError(
           RPC_ERRORS.invalidParams,
           await translateModuleMessage(ctx.db, "newsletter.invalidScheduledAt", ctx.site.defaultLocale),
           { field: "scheduledAt" },
         );
+      }
       const newsletter = await createNewsletter(
         ctx.db,
         {

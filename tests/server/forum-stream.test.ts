@@ -77,8 +77,12 @@ class Tap {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const fresh = this.take();
-      if (fresh.some(predicate)) return fresh;
-      if (this.done) return fresh;
+      if (fresh.some(predicate)) {
+        return fresh;
+      }
+      if (this.done) {
+        return fresh;
+      }
       await sleep(25);
     }
     return this.take();
@@ -109,9 +113,11 @@ class Tap {
       let event: string | null = null;
       let data: Loose = null;
       for (const line of raw.split("\n")) {
-        if (line.startsWith("id: ")) id = Number.parseInt(line.slice(4), 10);
-        else if (line.startsWith("event: ")) event = line.slice(7);
-        else if (line.startsWith("data: ")) {
+        if (line.startsWith("id: ")) {
+          id = Number.parseInt(line.slice(4), 10);
+        } else if (line.startsWith("event: ")) {
+          event = line.slice(7);
+        } else if (line.startsWith("data: ")) {
           try {
             data = JSON.parse(line.slice(6));
           } catch {
@@ -129,8 +135,12 @@ class Tap {
     try {
       while (true) {
         const { done, value } = await this.reader.read();
-        if (done) break;
-        if (value) this.drain(decoder.decode(value, { stream: true }));
+        if (done) {
+          break;
+        }
+        if (value) {
+          this.drain(decoder.decode(value, { stream: true }));
+        }
       }
     } catch {
       // Cancelled.
@@ -144,7 +154,9 @@ class Tap {
 let taps: Tap[] = [];
 
 afterEach(async () => {
-  for (const tap of taps) await tap.cancel();
+  for (const tap of taps) {
+    await tap.cancel();
+  }
   taps = [];
 });
 
@@ -160,7 +172,9 @@ async function openStream(
       ...extraHeaders,
     },
   });
-  if (res.status !== 200 || !res.body) return { res, tap: null };
+  if (res.status !== 200 || !res.body) {
+    return { res, tap: null };
+  }
   const tap = new Tap(res.body.getReader());
   taps.push(tap);
   return { res, tap };
@@ -418,7 +432,9 @@ describe("forum hub core", () => {
       threadId: null,
       categoryId: null,
       send: (event) => {
-        if (event.type === "heartbeat") heartbeats += 1;
+        if (event.type === "heartbeat") {
+          heartbeats += 1;
+        }
       },
     });
     const before = hub.lastEventId;
@@ -467,10 +483,12 @@ describe("forum stream client", () => {
       eventSourceImpl: FakeEventSource as unknown as typeof EventSource,
     });
     expect(seenUrl).toBe("/api/forum/stream?threadId=t1");
-    for (const fn of listeners.get("forum.post") ?? [])
+    for (const fn of listeners.get("forum.post") ?? []) {
       fn({ data: JSON.stringify({ type: "forum.post", post: { id: "p9" } }) });
-    for (const fn of listeners.get("forum.thread") ?? [])
+    }
+    for (const fn of listeners.get("forum.thread") ?? []) {
       fn({ data: JSON.stringify({ type: "forum.thread", thread: { id: "t9" } }) });
+    }
     expect(posts[0]?.post.id).toBe("p9");
     expect(threads[0]?.thread.id).toBe("t9");
     unsubscribe();
