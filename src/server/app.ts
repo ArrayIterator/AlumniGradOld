@@ -7,8 +7,16 @@ import { renderClientShell } from "../client/ssr";
 import type { ClientBootstrap } from "../client/types.d";
 import { isSiteUrlConfigured, resolveSiteForRequest, type Settings } from "../shared/settings";
 import { findSession, SESSION_COOKIE } from "./auth/sessions";
+import { toIcs, upcomingAgendas } from "./content/agenda";
+import { listPublic } from "./content/articles";
 import { createForumStreamHandler } from "./forum/stream";
-import { errorPage, maintenancePage, type PublicRequest, renderPublic } from "./http/public";
+import {
+  enabledLocalesFor,
+  errorPage,
+  maintenancePage,
+  type PublicRequest,
+  renderPublic,
+} from "./http/public";
 import { type LoadedTheme, loadTheme, THEME_SLUG_PATTERN } from "./http/theme-loader";
 import { createMcpHandler } from "./mcp/http";
 import { serveAttachment } from "./media/attachments";
@@ -22,6 +30,40 @@ export const MAX_RPC_BYTES = 1024 * 1024;
 export const RPC_RATE = { limit: 300, windowMs: 60_000 };
 /** `Retry-After` sent with maintenance responses, in seconds. */
 export const MAINTENANCE_RETRY_AFTER = 600;
+
+/** Escapes text for an XML document (`<loc>` values in the sitemap). */
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/**
+ * Builds the public sitemap: the home page, one locale home per enabled locale,
+ * the archives, and every publicly visible page. Module-gated archives only
+ * appear while their module is enabled.
+ * @param pub - public request carrying the database, settings and modules.
+ * @returns the sitemap XML document.
+ */
+async function sitemapXml(pub: PublicRequest): Promise<string> {
+  const origin = new URL(pub.site.siteUrl).origin;
+  const pages = await listPublic(pub.db, "page", 100);
+  const paths = [
+    "/",
+    ...enabledLocalesFor(pub.theme, pub.site).map((locale) => `/${locale}/`),
+    "/archive/stories",
+    "/announcements",
+    ...(pub.modules.events ? ["/events"] : []),
+    ...(pub.modules.agenda ? ["/agenda"] : []),
+    ...(pub.modules.careers ? ["/archive/careers"] : []),
+    ...pages.items.map((page) => `/page/${page.slug}`),
+  ];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...paths.map((path) => `  <url><loc>${escapeXml(`${origin}${path}`)}</loc></url>`),
+    "</urlset>",
+    "",
+  ].join("\n");
+}
 
 /** Minimal view of `Bun.Server` used for the peer address. */
 export interface PeerInfo {
@@ -295,6 +337,46 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
         return html(maintenancePage(pub, MAINTENANCE_RETRY_AFTER), {
           "retry-after": String(MAINTENANCE_RETRY_AFTER),
         });
+      // Non-HTML public feeds, served before the theme fallback: a sitemap for
+      // crawlers, robots pointing at it, and the public agenda as an `.ics`
+      // feed (the agenda page already links `/agenda.ics`).
+      if (url.pathname === "/sitemap.xml")
+        return withHeaders(
+          new Response(await sitemapXml(pub), {
+            headers: {
+              "content-type": "application/xml; charset=utf-8",
+              "cache-control": "public, max-age=3600",
+            },
+          }),
+        );
+      if (url.pathname === "/robots.txt")
+        return withHeaders(
+          new Response(`User-agent: *\nAllow: /\nSitemap: ${new URL(site.siteUrl).origin}/sitemap.xml\n`, {
+            headers: {
+              "content-type": "text/plain; charset=utf-8",
+              "cache-control": "public, max-age=3600",
+            },
+          }),
+        );
+      if (url.pathname === "/agenda.ics" && pub.modules.agenda) {
+        const timeZone = site.defaultTimezone;
+        const items = await upcomingAgendas(db, { visibility: "public", limit: 100, timeZone });
+        return withHeaders(
+          new Response(
+            toIcs(items, {
+              timeZone,
+              uidDomain: new URL(site.siteUrl).hostname,
+              calendarName: site.siteName,
+            }),
+            {
+              headers: {
+                "content-type": "text/calendar; charset=utf-8",
+                "cache-control": "public, max-age=3600",
+              },
+            },
+          ),
+        );
+      }
       return html(await renderPublic(pub));
     } catch (error) {
       console.error(

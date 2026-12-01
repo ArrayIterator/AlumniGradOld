@@ -38,7 +38,12 @@ describe("portable FTS via searchPublic", () => {
       `INSERT INTO articles (id, article_type, title, slug, excerpt, body, status, published_at, created_at, updated_at) VALUES ${ARTICLE("f0000000-0000-0000-0000-000000000001", "Beasiswa Penuh", "beasiswa-1", "x", "Tentang kampus")}, ${ARTICLE("f0000000-0000-0000-0000-000000000002", "Kabar Kampus", "beasiswa-2", "x", "Info beasiswa untuk alumni")}`,
     );
     const hits = await searchPublic(db, "Beasiswa");
-    expect(hits.map((a) => a.slug)).toEqual(["beasiswa-1", "beasiswa-2"]);
+    // Only the two fixtures matter here; the seed ships public pages whose
+    // bodies may also match the token.
+    expect(hits.map((a) => a.slug).filter((slug) => slug.startsWith("beasiswa-"))).toEqual([
+      "beasiswa-1",
+      "beasiswa-2",
+    ]);
     await db.close();
   });
 
@@ -138,7 +143,9 @@ describe("search.global injection safety", () => {
     );
     const res = await searchGlobal(db, "'; DROP TABLE articles; --", undefined, 20, undefined, "en");
     expect(res.total).toBe(0);
-    const [count] = await db.sql`SELECT COUNT(*) AS n FROM articles`;
+    // The table survived and still holds the inserted row (the seed also ships
+    // public pages, so the total table count is not asserted here).
+    const [count] = await db.sql`SELECT COUNT(*) AS n FROM articles WHERE slug = 'gathering-4'`;
     expect(Number(count?.n)).toBe(1);
     await db.close();
   });

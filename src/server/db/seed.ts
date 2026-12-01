@@ -3,6 +3,8 @@
 
 import { DEFAULT_SETTINGS, MODULE_KEYS } from "../../shared/settings";
 import { SYSTEM_ROLES } from "../auth/rbac";
+import { sanitizeHtml } from "../content/sanitize";
+import { indexEntity, SEARCH_FIELD_WEIGHTS } from "../content/search-index";
 import { SettingsStore } from "../settings-store";
 import { type Db, newId, toDbTime, toNumber } from "./index";
 
@@ -97,6 +99,103 @@ async function seedCoreTranslations(db: Db): Promise<void> {
   }
 }
 
+/** One seeded public page: canonical copy in the default locale (`id`), plus the English copy. */
+interface SeedPage {
+  slug: string;
+  titleId: string;
+  titleEn: string;
+  excerptId: string;
+  excerptEn: string;
+  bodyId: string;
+  bodyEn: string;
+}
+
+/**
+ * Short generic copy for the pages linked from the top navigation and the footer
+ * (`/page/about-the-alumni-association`, `/page/code-of-conduct`,
+ * `/page/privacy-policy`). The wording is a placeholder the association should
+ * replace with its real copy in the panel; it only guarantees the linked pages
+ * exist instead of 404ing.
+ */
+const SEED_PAGES: readonly SeedPage[] = [
+  {
+    slug: "about-the-alumni-association",
+    titleId: "Tentang Ikatan Alumni",
+    titleEn: "About the Alumni Association",
+    excerptId: "Ikatan Alumni Owl Graduation menghubungkan alumni di seluruh dunia.",
+    excerptEn: "The Owl Graduation Alumni Association connects graduates around the world.",
+    bodyId:
+      "<p>Ikatan Alumni Owl Graduation menghubungkan para alumni — di mana pun karier mereka membawa. Kami menjaga tali silaturahmi antarangkatan, mendukung mahasiswa melalui mentoring dan beasiswa, serta merayakan pencapaian komunitas.</p><p>Setiap lulusan adalah bagian dari komunitas ini seumur hidup.</p>",
+    bodyEn:
+      "<p>The Owl Graduation Alumni Association connects graduates — wherever their careers take them. We keep cohorts in touch, support students through mentoring and scholarships, and celebrate what our community achieves.</p><p>Every graduate is a member of this community for life.</p>",
+  },
+  {
+    slug: "code-of-conduct",
+    titleId: "Kode Etik",
+    titleEn: "Code of Conduct",
+    excerptId: "Perilaku yang kami harapkan dari setiap anggota komunitas Owl Graduation.",
+    excerptEn: "The behaviour we expect from every member of the Owl Graduation community.",
+    bodyId:
+      "<p>Setiap anggota komunitas Owl Graduation — alumni, mahasiswa, dan staf — diharapkan bersikap hormat, jujur, dan inklusif. Kami tidak menoleransi pelecehan, diskriminasi, atau perilaku yang merugikan orang lain.</p><p>Pelanggaran terhadap kode etik ini dapat ditindaklanjuti oleh pengurus, termasuk pencabutan akses ke layanan komunitas.</p>",
+    bodyEn:
+      "<p>Every member of the Owl Graduation community — alumni, students, and staff — is expected to act with respect, honesty, and inclusion. We do not tolerate harassment, discrimination, or behaviour that harms others.</p><p>Breaches of this code may be followed up by the association, including removal of access to community services.</p>",
+  },
+  {
+    slug: "privacy-policy",
+    titleId: "Kebijakan Privasi",
+    titleEn: "Privacy Policy",
+    excerptId: "Bagaimana Owl Graduation mengumpulkan, menggunakan, dan melindungi data Anda.",
+    excerptEn: "How Owl Graduation collects, uses, and protects your data.",
+    bodyId:
+      "<p>Owl Graduation mengumpulkan data yang Anda berikan saat mendaftar dan menggunakan layanan kami, untuk menjalankan komunitas alumni dan memberi tahu Anda tentang acara serta pengumuman.</p><p>Kami tidak menjual data pribadi Anda. Anda dapat meminta salinan atau penghapusan data Anda dengan menghubungi pengurus.</p>",
+    bodyEn:
+      "<p>Owl Graduation collects the data you provide when you register and use our services, to run the alumni community and keep you informed about events and announcements.</p><p>We do not sell your personal data. You can request a copy or deletion of your data by contacting the association.</p>",
+  },
+];
+
+/**
+ * Inserts the public pages in {@link SEED_PAGES} when no `page` article uses the
+ * slug yet, plus their English `content_translations` rows. An admin-edited or
+ * hand-created page with the same slug is never overwritten.
+ *
+ * The canonical `articles` row carries the default-locale (`id`) copy, because
+ * public rendering reads `articles` directly today; `content_translations`
+ * has no resolver in the codebase yet (schema only, migration 0002), so the
+ * English rows are stored in the sanctioned shape for that resolver to pick
+ * up — `/en/page/<slug>` renders the `id` copy until then.
+ * @param db - open database.
+ */
+async function seedPublicPages(db: Db): Promise<void> {
+  const now = toDbTime(new Date());
+  for (const page of SEED_PAGES) {
+    const found: { id: string }[] =
+      await db.sql`SELECT id FROM articles WHERE article_type = 'page' AND slug = ${page.slug}`;
+    let id = found[0]?.id;
+    if (!id) {
+      id = newId();
+      const body = await sanitizeHtml(page.bodyId);
+      await db.sql`INSERT INTO articles (id, article_type, title, slug, excerpt, body, status, author_id,
+          seo_title, seo_description, canonical_url, noindex, published_at, created_at, updated_at)
+        VALUES (${id}, 'page', ${page.titleId}, ${page.slug}, ${page.excerptId}, ${body}, 'published', ${null},
+          ${page.titleId}, ${page.excerptId}, ${null}, 0, ${now}, ${now}, ${now})`;
+      // Keep the portable FTS index in step, exactly as `saveArticle` does.
+      await indexEntity(db, "article", id, [
+        { text: page.titleId, weight: SEARCH_FIELD_WEIGHTS.title },
+        { text: page.excerptId, weight: SEARCH_FIELD_WEIGHTS.excerpt },
+        { text: body, weight: SEARCH_FIELD_WEIGHTS.body },
+      ]);
+    }
+    const translated: { id: string }[] = await db.sql`SELECT id FROM content_translations
+      WHERE entity_type = 'page' AND entity_id = ${id} AND locale = 'en'`;
+    if (!translated[0]) {
+      const bodyEn = await sanitizeHtml(page.bodyEn);
+      await db.sql`INSERT INTO content_translations (id, entity_type, entity_id, locale, title, slug,
+          excerpt, body_html, seo_meta) VALUES (${newId()}, 'page', ${id}, 'en', ${page.titleEn},
+          ${page.slug}, ${page.excerptEn}, ${bodyEn}, ${null})`;
+    }
+  }
+}
+
 /**
  * Inserts missing system roles, grants and module rows, seeds the default locale/timezone
  * settings on a fresh install, and seeds core translations when the table is empty.
@@ -137,4 +236,5 @@ export async function seed(db: Db): Promise<void> {
     );
   }
   await seedCoreTranslations(db);
+  await seedPublicPages(db);
 }

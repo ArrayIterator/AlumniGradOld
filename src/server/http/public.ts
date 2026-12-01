@@ -24,6 +24,7 @@ import {
   listPublic,
   searchPublicPage,
 } from "../content/articles";
+import { type EmploymentType, listJobs } from "../content/careers";
 import { findEvent, upcomingAgenda, upcomingEvents } from "../content/events";
 import type { Db } from "../db";
 import type { LoadedTheme } from "./theme-loader";
@@ -72,6 +73,14 @@ const TYPE_LABEL: Record<ArticleType, string> = {
   post: "Stories",
   page: "Page",
   announcement: "Announcement",
+};
+
+/** Employment-type labels for careers cards (same shape as {@link TYPE_LABEL}). */
+const EMPLOYMENT_LABEL: Record<EmploymentType, string> = {
+  full_time: "Full-time",
+  part_time: "Part-time",
+  contract: "Contract",
+  internship: "Internship",
 };
 
 /** Shapes an article for `post-card` and list templates. */
@@ -424,6 +433,57 @@ export async function renderPublic(req: PublicRequest): Promise<PublicPage> {
       "Stories",
       `News and stories from the ${site.siteShortName} community.`,
     );
+  if (first === "archive" && second === "careers" && modules.careers) {
+    const page = pageNumber(localized.url);
+    // `listJobs` is keyset-paginated, so one call fetches the first `page`
+    // windows and the requested window is sliced out, keeping the archive's
+    // `?page=` links working. The page cap bounds that fetch (100 × 12 rows).
+    if (page > 100) return notFound(localized);
+    const { items, total } = await listJobs(db, {
+      status: "open",
+      limit: PAGE_SIZE * page,
+      locale: localized.locale ?? defaultLocale,
+    });
+    const jobs = items.slice((page - 1) * PAGE_SIZE);
+    if (page > 1 && jobs.length === 0) return notFound(localized);
+    return render(
+      localized,
+      "archive",
+      200,
+      { title: pageTitle(site, "Careers"), description: "Open roles shared by the alumni community." },
+      {
+        archive: {
+          kind: "Careers",
+          title: "Careers",
+          description: "Open roles shared by the alumni community.",
+        },
+        items: jobs.map((job) => {
+          const summary = [job.company, job.location ?? "", EMPLOYMENT_LABEL[job.employmentType]]
+            .filter((part) => part !== "")
+            .join(" · ");
+          return {
+            title: job.title,
+            slug: job.id,
+            // No public job detail page exists; cards link back to the archive.
+            url: "/archive/careers",
+            body: summary,
+            excerpt: summary,
+            author: job.company,
+            category: "Careers",
+            cover: "",
+            audience: "",
+            published_at: job.postedAt,
+            updated_at: job.postedAt,
+          };
+        }),
+        pagination: {
+          page,
+          pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+          base: localized.url.pathname,
+        },
+      },
+    );
+  }
   if (first === "search" && !second) {
     const query = (localized.url.searchParams.get("q") ?? "").trim().slice(0, 120);
     const page = pageNumber(localized.url);

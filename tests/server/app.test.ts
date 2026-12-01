@@ -104,7 +104,7 @@ describe("authentication and sessions", () => {
     expect((await app.rpc("article.list", {}, { cookie: admin.cookie, csrf: "x" })).body.error?.code).toBe(
       RPC_ERRORS.forbidden,
     );
-    expect((await app.rpc("article.list", {}, admin)).body.result.total).toBe(0);
+    expect((await app.rpc("article.list", { type: "post" }, admin)).body.result.total).toBe(0);
   });
 
   test("cross-origin RPC calls are rejected", async () => {

@@ -53,15 +53,8 @@ export interface Caller {
  * @returns the caller, with grants (empty for members) and personal locale.
  * @throws `unauthenticated` when neither scope presents a valid session.
  */
-export async function resolveCaller(ctx: RpcContext, domain: ModuleI18nDomain): Promise<Caller> {
+export async function resolveCaller(ctx: RpcContext): Promise<Caller> {
   const csrf = ctx.req.headers.get("x-csrf-token") ?? "";
-  const t = await loadModuleTranslator(ctx.db, {
-    locale: ctx.site.defaultLocale,
-    defaultLocale: ctx.site.defaultLocale,
-    domain,
-    themesDir: ctx.config.themesDir,
-    themeSlug: ctx.site.activeTheme,
-  });
   for (const scope of ["users", "members"] as const) {
     const session = await findSession(ctx.db, scope, readCookie(ctx.req, SESSION_COOKIE[scope]));
     if (!session) continue;
@@ -74,7 +67,12 @@ export async function resolveCaller(ctx: RpcContext, domain: ModuleI18nDomain): 
       locale: await callerLocale(ctx.db, scope, session.ownerId, ctx.site.defaultLocale),
     };
   }
-  throw new RpcError(RPC_ERRORS.unauthenticated, msg(t, "Authentication required"));
+  // Untranslated on purpose: the dispatcher's own `unauthenticated` errors are
+  // the raw English string (see `src/server/rpc/core.ts`), and an anonymous
+  // caller has no locale to translate into — translating with the site default
+  // locale rendered this in Indonesian while every other method says
+  // "Authentication required".
+  throw new RpcError(RPC_ERRORS.unauthenticated, "Authentication required");
 }
 
 /**
@@ -125,7 +123,7 @@ export const supportMethods: RpcRegistry = {
     auth: "public",
     module: "support",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "support");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       if (caller.scope === "users" && !hasGrant(caller.grants, "support:read"))
         throw new RpcError(
@@ -153,7 +151,7 @@ export const supportMethods: RpcRegistry = {
     auth: "public",
     module: "support",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "support");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       if (caller.scope === "users") requireAnySupportGrant(caller, t);
       const ticket = await createTicket(
@@ -188,7 +186,7 @@ export const supportMethods: RpcRegistry = {
     auth: "public",
     module: "support",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "support");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       const ticket = await getTicket(ctx.db, str(p, "ticketId", 36));
       if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));
@@ -272,7 +270,7 @@ export const supportMethods: RpcRegistry = {
     auth: "public",
     module: "support",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "support");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "support", caller);
       const ticket = await getTicket(ctx.db, str(p, "ticketId", 36));
       if (!ticket) throw new RpcError(RPC_ERRORS.notFound, msg(t, "Ticket not found"));

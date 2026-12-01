@@ -94,7 +94,7 @@ export const commerceMethods: RpcRegistry = {
       let status: (typeof PRODUCT_STATUSES)[number] | undefined = "active";
       let locale = ctx.site.defaultLocale;
       try {
-        const caller = await resolveCaller(ctx, "commerce");
+        const caller = await resolveCaller(ctx);
         locale = caller.locale;
         if (caller.scope === "users" && hasGrant(caller.grants, "product:read"))
           status = p.status === undefined ? undefined : oneOf(p, "status", PRODUCT_STATUSES);
@@ -152,7 +152,7 @@ export const commerceMethods: RpcRegistry = {
     auth: "public",
     module: "commerce",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "commerce");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "commerce", caller);
       const order = await createOrder(ctx.db, caller.scope, caller.ownerId, readItems(p, t), t);
       await audit(ctx.db, {
@@ -209,7 +209,7 @@ export const commerceMethods: RpcRegistry = {
     auth: "public",
     module: "commerce",
     async handler(p, ctx) {
-      const caller = await resolveCaller(ctx, "commerce");
+      const caller = await resolveCaller(ctx);
       const t = await translatorFor(ctx, "commerce", caller);
       if (caller.scope === "users" && !hasGrant(caller.grants, "invoice:read"))
         throw new RpcError(

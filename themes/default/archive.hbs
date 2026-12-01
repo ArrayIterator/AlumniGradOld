@@ -6,7 +6,7 @@
     <h1>{{archive.title}}</h1>
     {{#if archive.description}}<p class="lead muted">{{archive.description}}</p>{{/if}}
   </header>
-  <div class="grid-3">{{#each items}}{{> post-card}}{{/each}}</div>
+  <div class="grid-3">{{#each items}}{{> post-card}}{{else}}<p class="muted">{{__ "Nothing here yet. Check back soon."}}</p>{{/each}}</div>
   {{{pagination}}}
 </main>
 {{> footer}}
