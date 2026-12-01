@@ -84,6 +84,45 @@ describe("branding: Owl Graduation", () => {
     expect(big).toContain("height: 64px;");
   });
 
+  test("the default owl logo is blue: theme-accent fills, no teal remains", () => {
+    // Blue recolor of the teal master vector, in the theme accent family
+    // (theme.css --accent #2547ea / --brand-700 #1d3fd6): primary teal
+    // #0da7c6 -> #2547ea, darker teal shading #0b6988 -> #1d3fd6. The navy
+    // darks/outlines (#0c1c32, #01020b) stay so the mark still reads. The
+    // master vector in branding/ is untouched; only this derived theme
+    // asset is recolored, so a custom uploaded logo keeps its own colors.
+    const logo = read("themes/default/assets/img/logo.svg");
+    const lower = logo.toLowerCase();
+    expect(lower).toContain("#2547ea");
+    expect(lower).toContain("#1d3fd6");
+    expect(lower).not.toContain("#0da7c6");
+    expect(lower).not.toContain("#0b6988");
+    // The square icon crop is unchanged by the recolor.
+    expect(logo).toContain('viewBox="35 75 190 190"');
+    // The eyes stay white: the master vector has no white fill at all —
+    // the eye whites are unpainted negative space (the page background
+    // showing through between the blue face and the navy pupils), so there
+    // is no white fill to preserve and none to invent. What the recolor
+    // must not do is paint over them, so pin the exact census: only the
+    // five teal paths turned blue, every other fill is the master's navy.
+    const fills: string[] = [];
+    for (const m of lower.matchAll(/fill="(#[0-9a-f]{6})"/g)) {
+      if (m[1] !== undefined) fills.push(m[1]);
+    }
+    const census = new Map<string, number>();
+    for (const fill of fills) census.set(fill, (census.get(fill) ?? 0) + 1);
+    expect([...census.entries()].sort()).toEqual([
+      ["#01020b", 14],
+      ["#0c1c32", 16],
+      ["#1d3fd6", 2],
+      ["#2547ea", 3],
+    ]);
+    // Both eye pupils keep the master's navy fill (their `d` is pinned
+    // above by prefix; here the fill on the same element is checked).
+    expect(logo).toMatch(/<path d="M99\.19,167\.19[^"]*" fill="#0c1c32">/);
+    expect(logo).toMatch(/<path d="M162\.75,166\.01[^"]*" fill="#0c1c32">/);
+  });
+
   test("siteLogoUrl accepts media/theme/absolute URLs and an empty (text-mark) value", () => {
     for (const good of [
       "",
@@ -125,10 +164,14 @@ describe("branding: Owl Graduation", () => {
     expect(html).toContain('class="brand-logo"');
     expect(html).toContain('src="/assets/themes/default/img/logo.svg"');
     expect(html).toContain('alt="Owl Graduation"');
-    // The bundled default logo is really served as a theme asset.
+    // The bundled default logo is really served as a theme asset, blue.
     const logo = await app.get("/assets/themes/default/img/logo.svg");
     expect(logo.status).toBe(200);
-    expect(await logo.text()).toContain("<svg");
+    const servedLogo = (await logo.text()).toLowerCase();
+    expect(servedLogo).toContain("<svg");
+    expect(servedLogo).toContain("#2547ea");
+    expect(servedLogo).not.toContain("#0da7c6");
+    expect(servedLogo).not.toContain("#0b6988");
 
     // Clearing the logo falls back to the text brand-mark.
     const cleared = await app.rpc("setting.update", { patch: { siteLogoUrl: "" } }, admin);
