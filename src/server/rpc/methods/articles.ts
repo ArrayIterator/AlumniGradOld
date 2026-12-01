@@ -28,13 +28,18 @@ function readInput(p: P): ArticleInput {
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: canonicalUrl must be absolute", {
       field: "canonicalUrl",
     });
+  const status = oneOf(p, "status", ARTICLE_STATUSES, "draft");
+  if (status === "scheduled" && publishedAt === null)
+    throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: scheduled articles need publishedAt", {
+      field: "publishedAt",
+    });
   return {
     type: oneOf(p, "type", ARTICLE_TYPES),
     title: str(p, "title", 255),
     slug: slug(p),
     excerpt: optStr(p, "excerpt", 2000),
     body: str(p, "body", 1_000_000, 0),
-    status: oneOf(p, "status", ARTICLE_STATUSES, "draft"),
+    status,
     seoTitle: optStr(p, "seoTitle", 160),
     seoDescription: optStr(p, "seoDescription", 320),
     canonicalUrl,
