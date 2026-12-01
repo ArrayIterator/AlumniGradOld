@@ -49,15 +49,22 @@ export class MemoryRateLimiter implements RateLimiter {
 }
 
 /**
- * Determines the client IP. Proxy headers are only honored when `trustProxy` is set, otherwise
- * any client could spoof them to evade rate limits. Only the last `X-Forwarded-For` hop is used:
- * it is the one appended by the trusted proxy; earlier entries come from the client.
+ * Determines the client IP. Proxy headers are only honored when `trustedProxies > 0`, otherwise
+ * any client could spoof them to evade rate limits. Each trusted proxy appends one
+ * `X-Forwarded-For` hop, so the client is the entry `trustedProxies` from the end; earlier entries
+ * are client-controlled.
  */
-export function clientIp(req: Request, socketIp: string | null, trustProxy: boolean): string | null {
-  if (trustProxy) {
+export function clientIp(req: Request, socketIp: string | null, trustedProxies: number): string | null {
+  if (trustedProxies > 0) {
     const cf = req.headers.get("cf-connecting-ip");
     if (cf) return cf.trim();
-    const forwarded = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+    const hops =
+      req.headers
+        .get("x-forwarded-for")
+        ?.split(",")
+        .map((h) => h.trim())
+        .filter(Boolean) ?? [];
+    const forwarded = hops.at(-Math.min(trustedProxies, hops.length));
     if (forwarded) return forwarded;
   }
   return socketIp;

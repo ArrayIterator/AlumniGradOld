@@ -15,8 +15,8 @@ export interface Config {
   listen: Listen;
   /** Secret for HMAC signatures (tickets, signed attachment URLs). At least 32 characters in production. */
   appSecret: string;
-  /** Honor `CF-Connecting-IP` / `X-Forwarded-*` headers (only behind a trusted reverse proxy). */
-  trustProxy: boolean;
+  /** Number of trusted reverse proxies in front of the server (0 = ignore proxy headers). */
+  trustProxy: number;
   themesDir: string;
   /** `<version>-<CSPRNG hex>`; also names the client `BroadcastChannel`. */
   buildId: string;
@@ -49,7 +49,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl: env.DATABASE_URL ?? "sqlite://storage/alumnigrad.db",
     listen: parseListen(env.LISTEN ?? "3000"),
     appSecret,
-    trustProxy: env.TRUST_PROXY === "1" || env.TRUST_PROXY === "true",
+    trustProxy:
+      env.TRUST_PROXY === "true" ? 1 : Math.max(0, Number.parseInt(env.TRUST_PROXY ?? "0", 10) || 0),
     themesDir: env.THEMES_DIR ?? join(import.meta.dir, "../../themes"),
     buildId: `${pkg.version}-${Buffer.from(crypto.getRandomValues(new Uint8Array(6))).toString("hex")}`,
   };

@@ -121,15 +121,16 @@ describe("rate limiter", () => {
 
   test("uses the proxy-appended X-Forwarded-For hop", () => {
     const req = new Request("http://x/", { headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4" } });
-    expect(clientIp(req, "10.0.0.1", true)).toBe("1.2.3.4");
+    expect(clientIp(req, "10.0.0.1", 1)).toBe("1.2.3.4");
+    expect(clientIp(req, "10.0.0.1", 2)).toBe("6.6.6.6");
   });
 
   test("ignores proxy headers unless the proxy is trusted", () => {
     const req = new Request("http://x/", {
       headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1", "cf-connecting-ip": "5.6.7.8" },
     });
-    expect(clientIp(req, "127.0.0.1", false)).toBe("127.0.0.1");
-    expect(clientIp(req, "127.0.0.1", true)).toBe("5.6.7.8");
+    expect(clientIp(req, "127.0.0.1", 0)).toBe("127.0.0.1");
+    expect(clientIp(req, "127.0.0.1", 1)).toBe("5.6.7.8");
   });
 });
 

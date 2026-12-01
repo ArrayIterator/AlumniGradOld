@@ -33,7 +33,7 @@ Configuration comes from the environment; everything else is a superadmin settin
 | `DATABASE_URL` | `sqlite://storage/alumnigrad.db` | `sqlite://…`, `postgres://…` or `mysql://…` |
 | `LISTEN` | `3000` | `port`, `host:port` or `unix:/dev/shm/alumnigrad.sock` |
 | `APP_SECRET` | dev-only value | HMAC secret, required (≥ 32 chars) in production |
-| `TRUST_PROXY` | off | Honor `CF-Connecting-IP` / `X-Forwarded-For` |
+| `TRUST_PROXY` | `0` | Number of trusted reverse proxies (`true` = 1); honors `CF-Connecting-IP` / `X-Forwarded-For` |
 | `THEMES_DIR` | `themes/` | Theme root |
 
 ```sh
