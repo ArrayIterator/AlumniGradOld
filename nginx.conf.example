@@ -1,0 +1,18 @@
+server {
+    listen 80;
+    server_name example.com;
+
+    # Point this at the absolute path to the project's dist/client directory.
+    location /assets/ {
+        alias /srv/alumnigrad/dist/client/;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location / {
+        proxy_pass http://unix:/dev/shm/alumnigrad.sock:;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+}
