@@ -1,6 +1,6 @@
 ---
 name: alumnigrad-architect
-description: Core architecture, security invariants, database boundaries, theming rules, and coding standards for AlumniGrad (ArrayIterator/AlumniGrad). Always load and follow this skill before designing, scaffolding, or modifying any code, database schema, or UI in this repository.
+description: Core architecture, security invariants, database boundaries, theming rules, gettext-style i18n & theme translations management, and coding standards for AlumniGrad (ArrayIterator/AlumniGrad). Always load and follow this skill before designing, scaffolding, or modifying any code, database schema, or UI in this repository.
 ---
 
 # AlumniGrad — Architectural & Engineering Skill
@@ -13,23 +13,38 @@ description: Core architecture, security invariants, database boundaries, themin
 ## 1. Execution Workflow & Pre-Implementation Gate
 1. **Inspect First:** Always inspect existing files, `package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
 2. **Phase 0 Gate (If Blueprint/Mockup Not Yet Approved):**
-   - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
+   - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes with locale switcher, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard including **Translations Management & Theme Translations**) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
    - Once Phase 0 is approved, proceed directly to Phase 1 production implementation without re-asking.
 
 ---
 
 ## 2. Human-Crafted Code Quality, TSDoc & Testing Standards
 - **Idiomatic Human Engineering (Zero AI Slop):** Write clean, pragmatic, maintainable TypeScript. Never generate redundant wrapper layers, placeholder `TODO` stubs, or filler comments restating obvious syntax.
-- **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
+- **Complete TSDoc / JSDoc:** Every exported module, class, type/interface, RPC handler, middleware, database adapter method, template resolver, i18n translator, and utility MUST have crisp `/** ... */` doc comments documenting purpose, `@param`, `@returns`, `@throws`, and security invariants.
 - **Strict TypeScript & Linting:** Enforce `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, consistent formatting (`biome.json`), and zero `any` leaks in public contracts.
-- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
+- **Mandatory `bun test` Suite (`tests/`):** Every core module or security rule MUST have automated unit/integration tests covering Argon2id policy, `users` vs `members` session isolation, custom panel slug regex, chunked upload integrity, `/attachments/<pub|priv>/...` signed URLs, `.hbs` template fallback resolution, `{{__}}` / `{{_n}}` / `{{_x}}` gettext-style helpers + DB translation overrides, categorized RPC (`domain.action`), MCP custom rules, QR ticket HMAC verification, and portable SQLite migrations.
 
 ---
 
-## 3. Core Tech Stack & Rendering Architecture
+## 3. Core Tech Stack, Rendering & i18n Architecture
 - **100% Bun Native Runtime & Bundler:** Run TypeScript directly (`bun --hot` in dev, zero server compile step) listening on TCP or Unix domain socket (`/dev/shm/alumnigrad.sock`) behind Nginx. **NEVER use Vite or Next.js.**
+- **Internationalization (`i18n`) & Theme Translations Management:**
+  - **Gettext-Style Handlebars Helpers (`__`, `_n`, `_x`):**
+    - `{{__ "Welcome back, {{name}}" name=user.name}}` — primary translation lookup with named variable interpolation.
+    - `{{_n "{{count}} alumnus" "{{count}} alumni" count=total}}` — singular/plural translation lookup.
+    - `{{_x "Post" "verb"}}` — context-disambiguated translation lookup.
+  - **Layered Dictionary Resolution Order:**
+    1. Database admin overrides (`translations` table, keyed by `(locale, domain, context, source_key)`).
+    2. Active theme locale bundle (`themes/<theme_slug>/locales/<locale>.json` or `.po`).
+    3. Core system locale bundle (`locales/<locale>.json`).
+    4. Fallback to `default_locale` or raw source key.
+  - **Dashboard Translations & Theme String Manager:**
+    - Admin UI under **Appearance -> Theme Translations & System i18n** allowing `superadmin`/`editor` to manage locales (`id`, `en`, and custom added locales), click **"Scan Theme Strings"** to extract all `{{__}}` / `{{_n}}` / `{{_x}}` keys directly from `themes/<theme_slug>/**/*.hbs`, edit translations inline (filterable by *All*, *Untranslated*, *Overridden*), and import/export `.json` or `.po` files.
+  - **Multi-Language Content Model (`content_translations`):**
+    - Polymorphic/relational translation storage (`entity_type`: `article` | `page` | `announcement` | `agenda` | `event`, `entity_id`, `locale`, `title`, `slug`, `excerpt`, `body_html`, `seo_meta`) with unique index on `(entity_type, locale, slug)`, automatic `<html lang="...">`, `hreflang` alternate tags, and localized `og:locale`.
+  - **Locale Routing Governance:** Superadmin configures `default_locale`, `enabled_locales`, and `locale_routing_mode` (`prefix_optional` e.g. `/en/articles/...` vs `cookie_header`).
 - **Public Frontend Theme Engine (Handlebars `.hbs` + optional HTMX):**
-  - Themes live in `themes/<theme_slug>/` with compiled template caching in prod and hot-reload in dev.
+  - Themes live in `themes/<theme_slug>/` (with `theme.json` declaring `text_domain`, `default_locale`, and supported features) with compiled template caching in prod and hot-reload in dev.
   - Enforce strict WordPress/Ghost-style **Template Hierarchy & Fallback Resolution**:
     - `singular.hbs` *(Required)*: Base fallback for single post, page, or announcement.
     - `post.hbs` *(Optional)*: Single article/post -> falls back to `singular.hbs`.
@@ -42,20 +57,20 @@ description: Core architecture, security invariants, database boundaries, themin
     - `404-search.hbs` *(Optional)*: Empty search view -> falls back to `404.hbs`.
     - `maintenance.hbs` *(Required)*: Rendered with HTTP `503` when maintenance mode is active.
     - `error.hbs` *(Required)*: Graceful HTTP `500` error page.
-  - Built-in helpers: `{{seo_head}}`, `{{asset}}`, `{{date_format}}`, `{{pagination}}`, `{{excerpt}}`, `{{theme_config}}` (injecting canonical URLs, Open Graph/Twitter meta, JSON-LD, and theme tokens).
+  - Built-in helpers: `{{__}}`, `{{_n}}`, `{{_x}}`, `{{seo_head}}`, `{{asset}}`, `{{date_format}}`, `{{pagination}}`, `{{excerpt}}`, `{{theme_config}}`.
 - **Interactive Dashboard & Member Portal (React 19 + Zustand + `BroadcastChannel`):**
   - **React 19** (`hydrateRoot` + `renderToString`) bundled via `Bun.build()` + `bun-plugin-tailwind` (**Tailwind CSS v4**) into static `dist/client` files on disk for Nginx (never embedded into the server binary) + `react-icons` (`react-icons/lu`) + native system font stacks (no Google Fonts).
-  - **Zustand SSOT + Cross-Tab Sync:** Synced via `BroadcastChannel` named after `Bun.build` `define`-injected `BUILD_ID` (`<version>-<CSPRNG_hex>`) using categorized RPC commands as channel topics:
+  - **Zustand SSOT + Cross-Tab Sync:** Synced via `BroadcastChannel` named after `Bun.build` `define`-injected `BUILD_ID` (`<version>-<CSPRNG_hex>`) using categorized RPC commands as channel topics (including `locale.switch` and `translation.save` sync across tabs):
     `{ state: "fetch" | "update" | "invalidate" | "error", cmd: "<domain>.<action>", type: "request" | "response" | "event", payload: any }`.
 - **Categorized JSON-RPC 2.0 (`/api/rpc`):**
-  - All RPC methods MUST follow `<domain>.<action>` naming (e.g., `user.me`, `user.detail`, `member.profile`, `article.list`, `article.save`, `media.list`, `agenda.upcoming`, `event.checkin`, `support.reply`, `invoice.create`, `search.global`, `module.toggle`).
+  - All RPC methods MUST follow `<domain>.<action>` naming (e.g., `user.me`, `user.detail`, `member.profile`, `article.list`, `article.save`, `media.list`, `agenda.upcoming`, `event.checkin`, `support.reply`, `invoice.create`, `locale.switch`, `translation.scan`, `translation.save`, `search.global`, `module.toggle`).
 
 ---
 
 ## 4. Superadmin Governance, Appearance & Security Invariants
 - **Dual Identity Boundary (`users` vs `members`):**
-  - `users`: Internal staff, admins, editors, and verified alumni accessing `/<custom_panel_slug>` (`alumni_profiles`, dynamic RBAC roles & `resource:action` grants).
-  - `members`: Separate external/public accounts (`member_type`: `external`) outside the internal dashboard scope. Users can register as a member (`/portal/register`) via Email/Argon2id or OAuth connectors (`member_connections`) to access `/portal` (event QR tickets, certificates, support tickets, orders/invoices).
+  - `users`: Internal staff, admins, editors, and verified alumni accessing `/<custom_panel_slug>` (`alumni_profiles`, dynamic RBAC roles & `resource:action` grants, `preferred_locale`).
+  - `members`: Separate external/public accounts (`member_type`: `external`, `preferred_locale`) outside the internal dashboard scope. Users can register as a member (`/portal/register`) via Email/Argon2id or OAuth connectors (`member_connections`) to access `/portal` (event QR tickets, certificates, support tickets, orders/invoices).
   - Account statuses (both tables): `active`, `pending`, `suspended`, `banned`, `archived`, `trash`.
 - **Registration & Account Recovery Policy:**
   - Independent toggles for `allow_user_registration` and `allow_member_registration`, plus `default_registration_status` (`pending` or `active`).
@@ -69,7 +84,7 @@ description: Core architecture, security invariants, database boundaries, themin
   - Superadmin sets `theme_policy` (`all_enabled` | `dark_only` | `light_only`) and `default_theme` (`dark` | `light` | `system`). Inject an anti-FOUC inline script in SSR HTML.
 - **Cryptographic & Network Hardening:**
   - **Argon2id** via `Bun.password`: default `20480` KiB (20MB) memory, parallelism `2`; enforce minimum `8192` KiB (8MB) memory, parallelism `1`.
-  - **MFA & OAuth 2.0 Server:** TOTP (`otpauth` + hashed backup codes), WebAuthn Passkeys, Social Connectors (`Google`, `LinkedIn`, `GitHub`, `Microsoft`), and built-in OAuth 2.0 Authorization Server (Auth Code + PKCE & Client Credentials) with a **structured OAuth Login & Consent Screen Customizer** (safe branding/logo/colors/scope descriptions only; never unsafe free-form HTML injection).
+  - **MFA & OAuth 2.0 Server:** TOTP (`otpauth` + hashed backup codes), WebAuthn Passkeys, Social Connectors (`Google`, `LinkedIn`, `GitHub`, `Microsoft`), and built-in OAuth 2.0 Authorization Server (Auth Code + PKCE & Client Credentials) with a **structured OAuth Login & Consent Screen Customizer** (safe branding/logo/colors/localized scope descriptions only; never unsafe free-form HTML injection).
   - **Rate Limiting & Headers:** Sliding-window/token-bucket rate limiter (Redis/Memcached with in-memory fallback) honoring `CF-Connecting-IP` / `X-Forwarded-For`, strict CSP/CSRF checks, and immutable `audit_logs`.
 
 ---
@@ -95,30 +110,31 @@ description: Core architecture, security invariants, database boundaries, themin
 - **Multi-Database Support:** Portable query adapter & migrations supporting **MySQL/MariaDB**, **PostgreSQL**, and **SQLite** (`bun:sqlite`) with explicit `FOREIGN KEY` constraints (`ON DELETE` policies) and optimal composite/FULLTEXT/cursor-pagination indexes.
 - **GeoIP MMDB Provider Manager:** MaxMind-compatible `.mmdb` reader (`maxmind` / `mmdb-lib`) with admin-configurable providers (`direct_url` or `api` with custom auth headers/query params and atomic hot-swap).
 - **Geocoding Provider Registry:** Built-in presets (**Nominatim Public** without key with enforced `User-Agent` + 1 req/s throttle, **Nominatim Key/Self-Hosted**, **Google Maps**, **Mapbox**) + **Custom Geocoding Provider** with configurable URL templates, headers, and JSON dot-path parsers (`lat_path`, `lng_path`, `formatted_address_path`, `city_path`, `country_path`).
-- **Outbound Email Providers:** Direct SMTP (TLS/STARTTLS, custom auth) + API drivers (**SendGrid**, **Brevo**, **Resend**, **Amazon SES**) with test-send endpoint.
+- **Outbound Email Providers:** Direct SMTP (TLS/STARTTLS, custom auth) + API drivers (**SendGrid**, **Brevo**, **Resend**, **Amazon SES**) with localized email templates and test-send endpoint.
 - **System Logs & Observability:** Non-blocking structured logging (`system_error_logs`, `http_access_logs`, `audit_logs`, `mcp_execution_logs`) with retention rules, GeoIP enrichment, stack trace inspector, and CSV/JSON export.
 
 ---
 
 ## 7. Core Features, Dynamic MCP Server & Toggleable Modules
 - **Core Features (Always On):**
-  1. **Articles, Pages & In-Page Quill.js Editor:** Distraction-free in-page editor + floating Quill toolbar + WordPress-style Media Picker Modal (`context: "article"`, never raw base64) + **Live `.hbs` Theme Preview** + contribution workflow (`draft` -> `pending_review` -> `published`).
-  2. **Directory & Social Connectors:** Verified alumni (`users`), external members (`members`), custom roles/grants, and social profile badges.
-  3. **Email Newsletter System:** Drag-and-drop JSON-to-HTML email builder, segmentation, open/click tracking, and queue dispatch.
-  4. **Landing Page Builder:** Drag-and-drop section/block JSON schema builder rendered via active `.hbs` theme / SSR.
-  5. **Announcements:** Targeted institutional broadcasts (`announcements.hbs` / `announcement.hbs`).
-  6. **Reporting, System Logs & First-Party Analytics:** Privacy-friendly `analytics_daily` aggregation, interactive charts, log reporting, and CSV/XLSX/JSON exports.
+  1. **Articles, Pages & In-Page Quill.js Editor:** Distraction-free in-page editor + floating Quill toolbar + WordPress-style Media Picker Modal (`context: "article"`, never raw base64) + multi-language `content_translations` tabs + **Live `.hbs` Theme Preview** + contribution workflow (`draft` -> `pending_review` -> `published`).
+  2. **Theme & Translations Manager:** Activate/inspect `.hbs` themes (`themes/<theme_slug>/`), scan template `{{__}}` / `{{_n}}` / `{{_x}}` strings, edit inline translation overrides in DB, and import/export `.json` / `.po` catalogs.
+  3. **Directory & Social Connectors:** Verified alumni (`users`), external members (`members`), custom roles/grants, and social profile badges.
+  4. **Email Newsletter System:** Drag-and-drop JSON-to-HTML email builder, segmentation, open/click tracking, and queue dispatch.
+  5. **Landing Page Builder:** Drag-and-drop section/block JSON schema builder rendered via active `.hbs` theme / SSR.
+  6. **Announcements:** Targeted institutional broadcasts (`announcements.hbs` / `announcement.hbs`).
+  7. **Reporting, System Logs & First-Party Analytics:** Privacy-friendly `analytics_daily` aggregation, interactive charts, log reporting, and CSV/XLSX/JSON exports.
 - **Dynamic MCP Server (`/api/mcp`):**
   - Streamable HTTP/SSE MCP server secured by built-in OAuth 2.0.
   - **Custom MCP Declarations (`mcp_declarations`):** Superadmin can dynamically register custom Tools, Resources, and Prompts via JSON Schema bound to internal `<domain>.<action>` RPC methods, parameterized read-only SQL templates, or webhooks.
   - **Custom MCP Rules (`mcp_rules`):** Enforce per-tool/per-client RBAC grants, AI rate limits, PII field masking, and human-in-the-loop approval queues.
 - **Runtime Toggleable Modules (DB-driven enable/disable without server restart):**
-  7. `ai-mcp`: Chrome Built-in AI (**Gemini Nano** / `LanguageModel` API) client assistant + MCP Chat UI.
-  8. `forum`: Categories, nested threads, cursor pagination, and SSE live notifications.
-  9. `agenda`: Institutional/academic calendar & recurring schedule module (distinct from ticketed events) with monthly/list views and `.ics` export.
-  10. `events`: Public/alumni/member events (with Geocoding venue picker), HMAC-signed QR tickets (`qrcode` SVG/PNG), browser camera QR scanner (`BarcodeDetector` + `@zxing/browser` fallback), and public verification endpoint.
-  11. `certificates`: Drag-and-drop X/Y coordinate JSON canvas editor (`{{participant_name}}`, `{{event_title}}`, `{{cert_no}}`, `{{qr_code}}`) + server PDF generator (`pdf-lib`).
-  12. `support`: Helpdesk ticketing for `members` & `users` with `support_categories`, priority/SLA tracking, agent assignment, and optional relational links to `event_id` or `product_id` / `invoice_id`.
-  13. `commerce`: Products catalog (`products`), orders (`orders`), sequential itemized invoices (`invoices` + `pdf-lib` PDF export), and payments (`payments`).
-  14. `careers`: Alumni job board, business directory, and mentorship matching.
-  15. `campaigns`: Scholarship & endowment fundraising drives with donor receipts.
+  8. `ai-mcp`: Chrome Built-in AI (**Gemini Nano** / `LanguageModel` API) client assistant + MCP Chat UI.
+  9. `forum`: Categories, nested threads, cursor pagination, and SSE live notifications.
+  10. `agenda`: Institutional/academic calendar & recurring schedule module (distinct from ticketed events) with monthly/list views and `.ics` export.
+  11. `events`: Public/alumni/member events (with Geocoding venue picker), HMAC-signed QR tickets (`qrcode` SVG/PNG), browser camera QR scanner (`BarcodeDetector` + `@zxing/browser` fallback), and public verification endpoint.
+  12. `certificates`: Drag-and-drop X/Y coordinate JSON canvas editor (`{{participant_name}}`, `{{event_title}}`, `{{cert_no}}`, `{{qr_code}}`) + server PDF generator (`pdf-lib`).
+  13. `support`: Helpdesk ticketing for `members` & `users` with `support_categories`, priority/SLA tracking, agent assignment, and optional relational links to `event_id` or `product_id` / `invoice_id`.
+  14. `commerce`: Products catalog (`products`), orders (`orders`), sequential itemized invoices (`invoices` + `pdf-lib` PDF export), and payments (`payments`).
+  15. `careers`: Alumni job board, business directory, and mentorship matching.
+  16. `campaigns`: Scholarship & endowment fundraising drives with donor receipts.
