@@ -151,13 +151,14 @@ describe("search.global injection safety", () => {
 });
 
 describe("migration 0003", () => {
-  test("applies 0001-0003 and creates search_index", async () => {
+  test("applies 0001-0004 and creates search_index", async () => {
     const db = await freshDb();
     const versions = await db.sql`SELECT version FROM schema_migrations ORDER BY version`;
     expect((versions as Record<string, unknown>[]).map((r) => String(r.version))).toEqual([
       "0001",
       "0002",
       "0003",
+      "0004",
     ]);
     const cols = await db.sql`SELECT name FROM pragma_table_info('search_index')`;
     expect((cols as Record<string, unknown>[]).map((c) => String(c.name))).toEqual([
