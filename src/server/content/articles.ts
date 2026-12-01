@@ -2,6 +2,7 @@
 import { type Db, fromDbTime, likeEscape, newId, toDbTime, toNumber } from "../db";
 import { RPC_ERRORS, RpcError } from "../rpc/core";
 import { sanitizeHtml } from "./sanitize";
+import { indexEntity, SEARCH_FIELD_WEIGHTS, searchIndexed, syncSearchIndex, tokenize } from "./search-index";
 
 /** Article kinds. */
 export const ARTICLE_TYPES = ["post", "page", "announcement"] as const;
@@ -94,8 +95,32 @@ export async function findPublic(db: Db, type: ArticleType, slug: string): Promi
   return rows[0] ? toArticle(rows[0]) : null;
 }
 
-/** Case-insensitive title/body search across visible articles. */
+/** Case-insensitive title/body search across visible articles, ranked by FTS score. */
 export async function searchPublic(db: Db, term: string, limit = 20): Promise<Article[]> {
+  const tokens = tokenize(term);
+  if (tokens.length === 0) return searchPublicLike(db, term, limit);
+  await syncSearchIndex(db, ["article"]);
+  const scored = await searchIndexed(db, "article", tokens);
+  if (scored.length === 0) return [];
+  const ids = scored.map((s) => s.entityId);
+  const rows = await db.sql`${SELECT(db)} WHERE a.id IN ${db.sql(ids)} AND ${visible(db)}
+    ORDER BY a.published_at DESC`;
+  const byId = new Map((rows as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+  const scoreById = new Map(scored.map((s) => [s.entityId, s.score]));
+  const ranked = scored
+    .map((s) => byId.get(s.entityId))
+    .filter((r): r is Record<string, unknown> => r !== undefined)
+    .map(toArticle)
+    .sort(
+      (a, b) =>
+        (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0) ||
+        (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
+    );
+  return ranked.slice(0, limit);
+}
+
+/** LIKE fallback for token-less queries (a lone "%", "_" or other punctuation). */
+async function searchPublicLike(db: Db, term: string, limit: number): Promise<Article[]> {
   const pattern = `%${likeEscape(term.toLowerCase())}%`;
   const rows = await db.sql`${SELECT(db)} WHERE ${visible(db)}
     AND (LOWER(a.title) LIKE ${pattern} ESCAPE '!' OR LOWER(a.body) LIKE ${pattern} ESCAPE '!')
@@ -109,6 +134,35 @@ export async function searchPublicPage(
   term: string,
   limit: number,
   offset = 0,
+): Promise<{ items: Article[]; total: number }> {
+  const tokens = tokenize(term);
+  if (tokens.length === 0) return searchPublicPageLike(db, term, limit, offset);
+  await syncSearchIndex(db, ["article"]);
+  const scored = await searchIndexed(db, "article", tokens);
+  if (scored.length === 0) return { items: [], total: 0 };
+  const ids = scored.map((s) => s.entityId);
+  const rows = await db.sql`${SELECT(db)} WHERE a.id IN ${db.sql(ids)} AND ${visible(db)}
+    ORDER BY a.published_at DESC`;
+  const byId = new Map((rows as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+  const scoreById = new Map(scored.map((s) => [s.entityId, s.score]));
+  const ranked = scored
+    .map((s) => byId.get(s.entityId))
+    .filter((r): r is Record<string, unknown> => r !== undefined)
+    .map(toArticle)
+    .sort(
+      (a, b) =>
+        (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0) ||
+        (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""),
+    );
+  return { items: ranked.slice(offset, offset + limit), total: ranked.length };
+}
+
+/** LIKE fallback for the paginated token-less query path. */
+async function searchPublicPageLike(
+  db: Db,
+  term: string,
+  limit: number,
+  offset: number,
 ): Promise<{ items: Article[]; total: number }> {
   const pattern = `%${likeEscape(term.toLowerCase())}%`;
   const where = db.sql`WHERE ${visible(db)}
@@ -212,5 +266,11 @@ export async function saveArticle(
   }
   const saved = await getArticle(db, articleId);
   if (!saved) throw new Error("Article vanished after save");
+  // Keep the portable FTS index in step with the stored (sanitized) text.
+  await indexEntity(db, "article", articleId, [
+    { text: saved.title, weight: SEARCH_FIELD_WEIGHTS.title },
+    { text: saved.excerpt, weight: SEARCH_FIELD_WEIGHTS.excerpt },
+    { text: saved.body, weight: SEARCH_FIELD_WEIGHTS.body },
+  ]);
   return saved;
 }

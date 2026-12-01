@@ -15,6 +15,7 @@ import {
 } from "../../shared/theme";
 import { type Db, fromDbTime, likeEscape, newId, toDbTime, toNumber } from "../db";
 import { RPC_ERRORS, RpcError } from "../rpc/core";
+import { indexEntity, SEARCH_FIELD_WEIGHTS } from "./search-index";
 
 /** Employment kinds stored in `jobs.employment_type`. */
 export const EMPLOYMENT_TYPES = ["full_time", "part_time", "contract", "internship"] as const;
@@ -424,6 +425,11 @@ export async function createJob(db: Db, input: JobInput, referrerId: string, loc
             ${referrerId}, 'open', ${now})`;
   const saved = await getJob(db, id);
   if (!saved) throw new Error("Job vanished after insert");
+  // Keep the portable FTS index in step with the stored listing.
+  await indexEntity(db, "job", id, [
+    { text: saved.title, weight: SEARCH_FIELD_WEIGHTS.title },
+    { text: saved.company, weight: SEARCH_FIELD_WEIGHTS.excerpt },
+  ]);
   return saved;
 }
 
