@@ -26,7 +26,10 @@ function readInput(p: P): ArticleInput {
   const rawCanonical = optStr(p, "canonicalUrl", 500);
   const parsedCanonical = rawCanonical === null ? null : URL.parse(rawCanonical);
   const canonicalUrl = parsedCanonical?.href ?? null;
-  if (rawCanonical !== null && (!parsedCanonical || !/^https?:$/.test(parsedCanonical.protocol)))
+  if (
+    rawCanonical !== null &&
+    (!parsedCanonical || !/^https?:$/.test(parsedCanonical.protocol) || parsedCanonical.href.length > 500)
+  )
     throw new RpcError(RPC_ERRORS.invalidParams, "Invalid params: canonicalUrl must be absolute", {
       field: "canonicalUrl",
     });

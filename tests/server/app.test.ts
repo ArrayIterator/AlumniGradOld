@@ -308,6 +308,18 @@ describe("articles and public rendering", () => {
       admin,
     );
     expect(bad.body.error?.code).toBe(RPC_ERRORS.invalidParams);
+    const expands = await app.rpc(
+      "article.save",
+      {
+        type: "post",
+        title: "Long",
+        slug: "long",
+        body: "x",
+        canonicalUrl: `https://e.org/${"é".repeat(200)}`,
+      },
+      admin,
+    );
+    expect(expands.body.error?.code).toBe(RPC_ERRORS.invalidParams);
     const big = await app.rpc(
       "article.save",
       { type: "post", title: "Big", slug: "big", body: `<p>${"é".repeat(40_000)}</p>` },
