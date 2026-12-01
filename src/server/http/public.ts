@@ -27,7 +27,7 @@ export interface PublicPage {
 
 const PAGE_SIZE = 12;
 
-const TYPE_LABEL: Record<ArticleType, string> = { post: "Story", page: "Page", announcement: "Announcement" };
+const TYPE_LABEL: Record<ArticleType, string> = { post: "Stories", page: "Page", announcement: "Announcement" };
 
 /** Shapes an article for `post-card` and list templates. */
 const card = (a: Article) => ({
