@@ -186,8 +186,7 @@ export async function listThreads(
   const last = page[page.length - 1];
   return {
     items: page,
-    nextCursor:
-      hasMore && last && last.lastActivityAt ? encodePageCursor(last.lastActivityAt, last.id) : null,
+    nextCursor: hasMore && last?.lastActivityAt ? encodePageCursor(last.lastActivityAt, last.id) : null,
   };
 }
 
@@ -314,7 +313,7 @@ export async function getThread(
   return {
     thread: toThread(row),
     posts: pagePosts,
-    nextCursor: hasMore && last && last.createdAt ? encodePageCursor(last.createdAt, last.id) : null,
+    nextCursor: hasMore && last?.createdAt ? encodePageCursor(last.createdAt, last.id) : null,
   };
 }
 

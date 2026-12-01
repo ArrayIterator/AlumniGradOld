@@ -307,7 +307,7 @@ export const eventMethods: RpcRegistry = {
       const last = page[page.length - 1];
       return {
         items: page,
-        nextCursor: hasMore && last && last.startsAt ? encodePageCursor(last.startsAt, last.id) : null,
+        nextCursor: hasMore && last?.startsAt ? encodePageCursor(last.startsAt, last.id) : null,
       };
     },
   }),
