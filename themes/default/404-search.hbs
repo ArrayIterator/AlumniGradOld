@@ -1,0 +1,13 @@
+{{> head}}
+{{> header}}
+<main class="container narrow section center">
+  <div class="empty-illustration" aria-hidden="true">⌕</div>
+  <h1>No results for “{{query}}”</h1>
+  <p class="lead muted">Try fewer keywords, check spelling, or browse a section below.</p>
+  <form class="search-big" action="/search" method="get" role="search">
+    <input type="search" name="q" value="{{query}}" aria-label="Search">
+    <button class="btn btn-primary" type="submit">Search again</button>
+  </form>
+  <div class="chips"><a href="/announcements">Announcements</a><a href="/events">Events</a><a href="/agenda">Agenda</a><a href="/archive/careers">Careers</a></div>
+</main>
+{{> footer}}

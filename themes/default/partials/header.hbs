@@ -1,0 +1,20 @@
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">{{@root.site.short}}</span>
+      <span class="brand-text">{{@root.site.name}}<small>Alumni Association</small></span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      {{#each @root.site.navigation}}
+        <a href="{{url}}" {{#if active}}aria-current="page"{{/if}}>{{label}}</a>
+      {{/each}}
+    </nav>
+    <div class="header-actions">
+      <form class="search-mini" action="/search" method="get" role="search">
+        <input type="search" name="q" placeholder="Search…" value="{{@root.query}}" aria-label="Search">
+      </form>
+      <a class="btn btn-ghost" href="/portal/login">Member login</a>
+      <a class="btn btn-primary" href="/portal/register">Join</a>
+    </div>
+  </div>
+</header>

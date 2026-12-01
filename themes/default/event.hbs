@@ -1,0 +1,27 @@
+{{> head}}
+{{> header}}
+<main>
+  <header class="post-hero" style="background-image:linear-gradient(180deg,rgba(2,6,23,.2),rgba(2,6,23,.8)),url('{{entry.cover}}')">
+    <div class="container narrow">
+      <span class="pill">{{entry.audience}} event</span>
+      <h1>{{entry.title}}</h1>
+      <div class="meta">{{date_format entry.start "dddd, D MMMM YYYY · HH:mm"}} · {{entry.venue}}</div>
+    </div>
+  </header>
+  <section class="container narrow section event-layout">
+    <div class="prose">
+      <p class="lead">{{entry.summary}}</p>
+      <h2>Venue</h2>
+      <p>{{entry.venue}}<br><span class="muted">{{entry.address}}</span></p>
+      <div class="map" role="img" aria-label="Map of {{entry.venue}}"><span>📍 {{entry.lat}}, {{entry.lng}}</span></div>
+    </div>
+    <aside class="register-box">
+      <div class="price">{{#if entry.price}}{{entry.price_label}}{{else}}Free{{/if}}</div>
+      <div class="muted">{{entry.registered}} / {{entry.capacity}} registered</div>
+      <a class="btn btn-primary btn-block" href="/portal/register?event={{entry.slug}}">Register as member</a>
+      <a class="btn btn-outline btn-block" href="/login?next=/events/{{entry.slug}}">Alumni sign-in to register</a>
+      <p class="muted small">You'll receive an HMAC-signed QR ticket in your wallet.</p>
+    </aside>
+  </section>
+</main>
+{{> footer}}

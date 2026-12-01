@@ -1,0 +1,12 @@
+{{> head}}
+{{> header}}
+<main class="container section">
+  <header class="archive-head">
+    <span class="eyebrow">{{archive.kind}}</span>
+    <h1>{{archive.title}}</h1>
+    {{#if archive.description}}<p class="lead muted">{{archive.description}}</p>{{/if}}
+  </header>
+  <div class="grid-3">{{#each items}}{{> post-card}}{{/each}}</div>
+  {{{pagination}}}
+</main>
+{{> footer}}

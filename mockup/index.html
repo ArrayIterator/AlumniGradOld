@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AlumniGrad — Phase 0 Clickable Mockup</title>
+    <script>
+      // Anti-FOUC resolver: applies the admin color-scheme policy before first paint.
+      (() => {
+        try {
+          const s = JSON.parse(localStorage.getItem("alumnigrad.mockup") || "{}").state || {};
+          const policy = s.settings?.themePolicy || "all_enabled";
+          const def = s.settings?.defaultTheme || "system";
+          let pick = policy === "dark_only" ? "dark" : policy === "light_only" ? "light" : s.colorScheme || def;
+          if (pick === "system") pick = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          document.documentElement.classList.toggle("dark", pick === "dark");
+          document.documentElement.dataset.theme = pick;
+        } catch (_e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

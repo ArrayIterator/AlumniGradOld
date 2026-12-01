@@ -1,0 +1,19 @@
+{{> head}}
+{{> header}}
+<main class="container section">
+  <header class="archive-head"><span class="eyebrow">Gatherings & programs</span><h1>Events</h1></header>
+  <div class="grid-3">
+    {{#each items}}
+      <article class="card">
+        <a href="/events/{{slug}}" class="card-cover" style="background-image:url('{{cover}}')" aria-hidden="true" tabindex="-1"></a>
+        <div class="card-body">
+          <div class="eyebrow">{{date_format start "ddd, D MMM YYYY · HH:mm"}}</div>
+          <h3><a href="/events/{{slug}}">{{title}}</a></h3>
+          <p class="muted">{{venue}}</p>
+          <div class="meta">{{#if price}}{{price_label}}{{else}}Free{{/if}} · {{audience}}</div>
+        </div>
+      </article>
+    {{/each}}
+  </div>
+</main>
+{{> footer}}
