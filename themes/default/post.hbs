@@ -1,0 +1,22 @@
+{{> head}}
+{{> header}}
+<main>
+  <header class="post-hero" style="background-image:linear-gradient(180deg,rgba(2,6,23,.15),rgba(2,6,23,.75)),url('{{entry.cover}}')">
+    <div class="container narrow">
+      <a class="pill" href="/archive/{{lowercase entry.category}}">{{entry.category}}</a>
+      <h1>{{entry.title}}</h1>
+      <div class="meta">By {{entry.author}} · {{date_format entry.published_at "D MMMM YYYY"}}{{#if (theme_config "show_reading_time")}} · {{reading_time entry.body}} min read{{/if}}</div>
+    </div>
+  </header>
+  <article class="container narrow section prose">
+    {{{entry.body}}}
+    {{#if entry.tags.length}}<div class="tags">{{#each entry.tags}}<a class="tag" href="/archive/{{this}}">#{{this}}</a>{{/each}}</div>{{/if}}
+  </article>
+  {{#if related.length}}
+  <section class="container section">
+    <div class="section-head"><h2>Related stories</h2></div>
+    <div class="grid-3">{{#each related}}{{> post-card}}{{/each}}</div>
+  </section>
+  {{/if}}
+</main>
+{{> footer}}

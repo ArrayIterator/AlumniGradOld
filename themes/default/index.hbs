@@ -1,0 +1,49 @@
+{{> head}}
+{{> header}}
+<main>
+  <section class="hero hero-{{theme_config "hero_style"}}">
+    <div class="container hero-inner">
+      <div>
+        <span class="pill">{{site.tagline}}</span>
+        <h1>Stay connected to {{site.short}} — wherever your career takes you.</h1>
+        <p class="lead">Find classmates, mentor students, join chapter events and give back to the next generation of engineers.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="/portal/register">Register as member</a>
+          <a class="btn btn-outline btn-lg" href="/events">Browse events</a>
+        </div>
+      </div>
+      <div class="hero-stats">
+        {{#each stats}}<div class="stat"><strong>{{value}}</strong><span>{{label}}</span></div>{{/each}}
+      </div>
+    </div>
+  </section>
+
+  {{#if announcements.length}}
+  <section class="container section">
+    <div class="section-head"><h2>Announcements</h2><a href="/announcements">View all →</a></div>
+    <div class="announce-list">
+      {{#each announcements}}
+        <a class="announce" href="{{url}}"><span class="badge">{{audience}}</span><strong>{{title}}</strong><span class="muted">{{date_format published_at "D MMM"}}</span></a>
+      {{/each}}
+    </div>
+  </section>
+  {{/if}}
+
+  <section class="container section">
+    <div class="section-head"><h2>Latest stories</h2><a href="/archive/stories">All stories →</a></div>
+    <div class="grid-3">{{#each posts}}{{> post-card}}{{/each}}</div>
+  </section>
+
+  <section class="container section">
+    <div class="section-head"><h2>Upcoming events</h2><a href="/events">All events →</a></div>
+    <div class="grid-3">
+      {{#each events}}
+      <a class="event-card" href="/events/{{slug}}">
+        <div class="date-chip"><span>{{date_format start "MMM"}}</span><strong>{{date_format start "D"}}</strong></div>
+        <div><h3>{{title}}</h3><p class="muted">{{venue}}</p></div>
+      </a>
+      {{/each}}
+    </div>
+  </section>
+</main>
+{{> footer}}

@@ -1,0 +1,18 @@
+{{> head}}
+{{> header}}
+<main class="container section">
+  <header class="archive-head row">
+    <div><span class="eyebrow">Institutional calendar</span><h1>Agenda · {{month_label}}</h1></div>
+    <a class="btn btn-outline" href="/agenda.ics">Subscribe (.ics)</a>
+  </header>
+  <div class="agenda-list">
+    {{#each items}}
+      <div class="agenda-item">
+        <div class="date-chip"><span>{{date_format start "MMM"}}</span><strong>{{date_format start "D"}}</strong></div>
+        <div><strong>{{title}}</strong><div class="muted">{{location}} · {{date_format start "HH:mm"}}{{#if recurrence}} · ↻ {{recurrence}}{{/if}}</div></div>
+        <span class="badge">{{kind}}</span>
+      </div>
+    {{/each}}
+  </div>
+</main>
+{{> footer}}

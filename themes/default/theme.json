@@ -1,0 +1,26 @@
+{
+  "name": "Nusantara Default",
+  "slug": "default",
+  "version": "1.0.0",
+  "author": "AlumniGrad",
+  "engine": "handlebars",
+  "templates": {
+    "required": ["index", "singular", "archive", "search", "404", "maintenance", "error"],
+    "optional": ["post", "page", "announcement", "announcements", "404-search", "agenda", "events", "event"]
+  },
+  "config": {
+    "accent_color": { "type": "color", "default": "#2547ea", "label": "Accent color" },
+    "hero_style": {
+      "type": "select",
+      "default": "gradient",
+      "options": ["gradient", "image", "plain"],
+      "label": "Hero style"
+    },
+    "show_reading_time": { "type": "boolean", "default": true, "label": "Show reading time" },
+    "footer_note": {
+      "type": "text",
+      "default": "Proudly connecting alumni since 1959.",
+      "label": "Footer note"
+    }
+  }
+}

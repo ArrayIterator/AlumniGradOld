@@ -1,0 +1,9 @@
+{{> head}}
+{{> header}}
+<main class="container narrow section center">
+  <div class="big-code">404</div>
+  <h1>{{#if query}}Nothing found for “{{query}}”{{else}}Page not found{{/if}}</h1>
+  <p class="lead muted">The page you're looking for may have moved or no longer exists.</p>
+  <div class="hero-actions center"><a class="btn btn-primary" href="/">Back to home</a><a class="btn btn-outline" href="/search">Search the site</a></div>
+</main>
+{{> footer}}

@@ -1,0 +1,11 @@
+{{> head}}
+{{> header}}
+<main class="container narrow section">
+  <nav class="crumbs"><a href="/">Home</a> / <span>{{entry.type}}</span></nav>
+  <article class="prose">
+    <h1>{{entry.title}}</h1>
+    <div class="meta">{{entry.author}} · {{date_format entry.published_at "D MMMM YYYY"}}</div>
+    {{{entry.body}}}
+  </article>
+</main>
+{{> footer}}
