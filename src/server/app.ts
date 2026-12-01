@@ -101,8 +101,11 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
     const rate = limiter.hit(`rpc:${ip ?? "unknown"}`, RPC_RATE.limit, RPC_RATE.windowMs);
     if (!rate.allowed)
       return json({ error: "Too many requests" }, 429, { "retry-after": String(rate.retryAfter) });
-    const text = await req.text();
-    if (text.length > MAX_RPC_BYTES) return json({ error: "Payload too large" }, 413);
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_RPC_BYTES)
+      return json({ error: "Payload too large" }, 413);
+    const bytes = await req.arrayBuffer();
+    if (bytes.byteLength > MAX_RPC_BYTES) return json({ error: "Payload too large" }, 413);
+    const text = new TextDecoder().decode(bytes);
     let payload: unknown;
     try {
       payload = JSON.parse(text);
