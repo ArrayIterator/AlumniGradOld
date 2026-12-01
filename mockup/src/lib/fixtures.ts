@@ -1,6 +1,6 @@
 /**
  * Deterministic mock fixtures powering every screen of the Phase 0 mockup.
- * Shapes mirror the DDL in `docs/database/schema.sql` so Phase 1 RPC
+ * Shapes mirror the DDL in `migrations/0001_baseline.sql` so Phase 1 RPC
  * responses can replace them one-for-one.
  */
 

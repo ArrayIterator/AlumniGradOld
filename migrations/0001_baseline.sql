@@ -1,4 +1,4 @@
--- AlumniGrad — portable baseline schema (Phase 0 design artifact)
+-- AlumniGrad — portable baseline schema (migration 0001)
 --
 -- Targets: MySQL 8.0.16+/MariaDB 10.5+, PostgreSQL 13+, SQLite 3.35+ (PRAGMA foreign_keys = ON).
 -- Portability rules:

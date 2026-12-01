@@ -6,13 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!**/dist",
-      "!**/node_modules",
-      "!**/*.hbs",
-      "!**/*.md"
-    ]
+    "includes": ["**", "!**/dist", "!**/node_modules", "!**/*.hbs", "!**/*.md"]
   },
   "formatter": {
     "enabled": true,
@@ -60,9 +54,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "**/*.css"
-      ],
+      "includes": ["**/*.css"],
       "linter": {
         "rules": {
           "complexity": {

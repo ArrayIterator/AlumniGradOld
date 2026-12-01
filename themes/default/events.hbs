@@ -13,6 +13,8 @@
           <div class="meta">{{#if price}}{{price_label}}{{else}}Free{{/if}} · {{audience}}</div>
         </div>
       </article>
+    {{else}}
+      <p class="muted">No upcoming events yet. Check back soon.</p>
     {{/each}}
   </div>
 </main>

@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { beforeAll, describe, expect, test } from "bun:test";
 
-const ddl = await Bun.file(new URL("../docs/database/schema.sql", import.meta.url)).text();
+const ddl = await Bun.file(new URL("../migrations/0001_baseline.sql", import.meta.url)).text();
 let db: Database;
 const uuid = () => crypto.randomUUID();
 

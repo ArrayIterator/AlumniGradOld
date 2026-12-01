@@ -230,6 +230,7 @@ export function ThemeFrame({ html, className }: { html: string; className?: stri
 /** Builds the shared template context from current settings. */
 export function useThemeContext(): Pick<PreviewContext, "site" | "theme"> {
   const settings = useStore((s) => s.settings);
+  const modules = useStore((s) => s.modules);
   return {
     site: {
       name: INSTITUTION.name,
@@ -245,6 +246,7 @@ export function useThemeContext(): Pick<PreviewContext, "site" | "theme"> {
         { label: "Agenda", url: "/agenda", active: false },
         { label: "About", url: "/page/about-the-alumni-association", active: false },
       ],
+      modules,
     },
     theme: { policy: settings.themePolicy, default: settings.defaultTheme },
   };

@@ -9,7 +9,7 @@
         <p class="lead">Find classmates, mentor students, join chapter events and give back to the next generation of engineers.</p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-lg" href="/portal/register">Register as member</a>
-          <a class="btn btn-outline btn-lg" href="/events">Browse events</a>
+          {{#if @root.site.modules.events}}<a class="btn btn-outline btn-lg" href="/events">Browse events</a>{{/if}}
         </div>
       </div>
       <div class="hero-stats">
@@ -34,6 +34,7 @@
     <div class="grid-3">{{#each posts}}{{> post-card}}{{/each}}</div>
   </section>
 
+  {{#if @root.site.modules.events}}
   <section class="container section">
     <div class="section-head"><h2>Upcoming events</h2><a href="/events">All events →</a></div>
     <div class="grid-3">
@@ -45,5 +46,6 @@
       {{/each}}
     </div>
   </section>
+  {{/if}}
 </main>
 {{> footer}}
