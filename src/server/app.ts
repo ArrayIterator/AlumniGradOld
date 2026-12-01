@@ -56,7 +56,7 @@ export function createApp(services: AppServices, registry: RpcRegistry) {
 
   async function theme(slug: string): Promise<LoadedTheme> {
     let loaded = themes.get(slug);
-    if (!loaded) {
+    if (!loaded || config.env === "development") {
       loaded = loadTheme(config.themesDir, slug, config.buildId);
       themes.set(slug, loaded);
       loaded.catch(() => themes.delete(slug));
