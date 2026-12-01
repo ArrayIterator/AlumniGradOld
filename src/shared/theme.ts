@@ -83,7 +83,7 @@ export interface ThemeContext {
     navigation: { label: string; url: string; active: boolean }[];
   };
   theme: { policy: string; default: string };
-  seo: { title: string; description: string; path: string; type: string; noindex?: boolean };
+  seo: { title: string; description: string; path: string; type: string; noindex?: boolean; canonical?: string };
   /** Per-response CSP nonce applied to inline scripts emitted by `seo_head`. */
   csp_nonce?: string;
   template?: string;
@@ -243,7 +243,7 @@ export function createThemeRuntime(options: ThemeRuntimeOptions): ThemeRuntime {
   hb.registerHelper("seo_head", (helper: Handlebars.HelperOptions) => {
     const root = helper.data.root as ThemeContext;
     const seo = root.seo;
-    const canonical = `${root.site.url}${seo.path}`;
+    const canonical = seo.canonical ?? `${root.site.url}${seo.path}`;
     const nonce = root.csp_nonce ? ` nonce="${esc(root.csp_nonce)}"` : "";
     const jsonLd = JSON.stringify({
       "@context": "https://schema.org",

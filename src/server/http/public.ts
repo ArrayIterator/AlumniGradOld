@@ -145,6 +145,7 @@ async function articlePage(req: PublicRequest, type: ArticleType, slug: string):
     description: article.seoDescription ?? article.excerpt ?? req.site.siteTagline,
     type: "article",
     noindex: article.noindex,
+    ...(article.canonicalUrl ? { canonical: article.canonicalUrl } : {}),
   };
   return render(req, type, 200, seo, { entry: entry(article), related: related.map(card) });
 }
