@@ -11,7 +11,7 @@ import {
   trackOpen,
 } from "../../content/newsletter";
 import { method, RPC_ERRORS, RpcError, type RpcRegistry } from "../core";
-import { oneOf, optStr, paging, str } from "../params";
+import { bool, oneOf, optStr, paging, str } from "../params";
 
 type P = Record<string, unknown>;
 
@@ -66,18 +66,29 @@ export const newsletterMethods: RpcRegistry = {
     grant: "newsletter:send",
     async handler(p, ctx) {
       const actor = ctx.session?.ownerId ?? "";
+      const dryRun = bool(p, "dryRun", false);
       const before = await getNewsletter(ctx.db, str(p, "id", 36));
-      const sent = await sendNewsletter(ctx.db, str(p, "id", 36), ctx.site.defaultLocale);
-      await audit(ctx.db, {
-        actorUserId: actor,
-        action: "newsletter.send",
-        resourceType: "newsletter",
-        resourceId: sent.id,
-        before: before ? { status: before.status } : undefined,
-        after: { status: sent.status, recipientCount: sent.recipientCount },
-        correlationId: ctx.correlationId,
-        ip: ctx.ip,
+      const sent = await sendNewsletter(ctx.db, str(p, "id", 36), ctx.site.defaultLocale, {
+        appSecret: ctx.config.appSecret,
+        dryRun,
       });
+      if (!dryRun) {
+        await audit(ctx.db, {
+          actorUserId: actor,
+          action: "newsletter.send",
+          resourceType: "newsletter",
+          resourceId: sent.id,
+          before: before ? { status: before.status } : undefined,
+          after: {
+            status: sent.status,
+            recipientCount: sent.recipientCount,
+            deliveredCount: sent.deliveredCount,
+            failedCount: sent.failedCount,
+          },
+          correlationId: ctx.correlationId,
+          ip: ctx.ip,
+        });
+      }
       return sent;
     },
   }),

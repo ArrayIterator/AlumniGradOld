@@ -1,9 +1,12 @@
 /**
  * Newsletter system: segmentation, queue dispatch state machine and open/click tracking.
- * This module never sends email itself — actual delivery belongs to the outbound email
- * provider (Worker C's domain). `sendNewsletter` only moves a newsletter through the
- * queue states (`draft`/`scheduled` → `sending` → `sent`) and counts recipients, so the
- * provider worker can pick the `sent` rows up for dispatch.
+ * `sendNewsletter` actually delivers: it resolves the segment's recipient emails
+ * and sends the newsletter through the active outbound email provider
+ * (`../providers/email`), one message per recipient. Delivery is counted
+ * (`deliveredCount` / `failedCount`); a total delivery failure leaves the row in
+ * its previous state so the send can be retried, and a partial failure still
+ * marks the newsletter `sent` with the counts in the audit trail. `dryRun`
+ * resolves recipients without sending or changing state.
  *
  * Tracking events have no dedicated table in the baseline migration, so they are recorded
  * in the immutable `audit_logs` trail (`newsletter.open` / `newsletter.click`), which the
@@ -11,6 +14,7 @@
  */
 import { audit } from "../audit";
 import { type Db, fromDbTime, newId, toDbTime, toNumber } from "../db";
+import { type OutboundEmail, sendEmail } from "../providers/email";
 import { RPC_ERRORS, RpcError } from "../rpc/core";
 import { translateModuleMessage } from "./careers";
 
@@ -108,24 +112,75 @@ export async function createNewsletter(db: Db, input: NewsletterInput, locale?: 
  * @param segment - one of {@link NEWSLETTER_SEGMENTS}.
  */
 export async function countRecipients(db: Db, segment: NewsletterSegment): Promise<number> {
-  const [users] = await db.sql`SELECT COUNT(*) AS n FROM users
-    WHERE status = 'active' AND is_verified_alumni = 1`;
-  const [members] = await db.sql`SELECT COUNT(*) AS n FROM members WHERE status = 'active'`;
-  if (segment === "alumni") return toNumber(users?.n);
-  if (segment === "members") return toNumber(members?.n);
-  return toNumber(users?.n) + toNumber(members?.n);
+  return (await listRecipientEmails(db, segment)).length;
 }
 
 /**
- * Queues a newsletter for dispatch: `draft`/`scheduled` → `sending` → `sent`.
- * The transition is persisted in two steps so a crash between them leaves the row visibly
- * `sending` instead of silently lost. No email is sent here.
- * @param locale - effective locale for error messages.
- * @returns the newsletter after dispatch, with `recipientCount` and `sentAt` filled.
- * @throws `notFound` for an unknown id, `conflict` when the newsletter was already sent
- * or is already sending.
+ * Resolves the recipient email addresses for a segment, deduplicated case-insensitively
+ * (one person can hold both a `users` and a `members` account with the same address).
+ * @param segment - one of {@link NEWSLETTER_SEGMENTS}.
+ * @returns deduplicated lowercase email addresses.
  */
-export async function sendNewsletter(db: Db, id: string, locale?: string): Promise<Newsletter> {
+export async function listRecipientEmails(db: Db, segment: NewsletterSegment): Promise<string[]> {
+  const emails: string[] = [];
+  if (segment === "alumni" || segment === "all") {
+    const rows = await db.sql`SELECT email FROM users WHERE status = 'active' AND is_verified_alumni = 1`;
+    for (const r of rows as Record<string, unknown>[]) emails.push(String(r.email).toLowerCase());
+  }
+  if (segment === "members" || segment === "all") {
+    const rows = await db.sql`SELECT email FROM members WHERE status = 'active'`;
+    for (const r of rows as Record<string, unknown>[]) emails.push(String(r.email).toLowerCase());
+  }
+  return [...new Set(emails)];
+}
+
+/** A newsletter plus its delivery outcome. */
+export interface NewsletterDelivery extends Newsletter {
+  /** Recipients the provider accepted. */
+  deliveredCount: number;
+  /** Recipients whose send failed (provider error). */
+  failedCount: number;
+}
+
+/** Sends one email; defaults to the active provider via {@link sendEmail}. */
+export type NewsletterDeliver = (db: Db, appSecret: string, email: OutboundEmail) => Promise<string>;
+
+/** Options for {@link sendNewsletter}. */
+export interface SendNewsletterOptions {
+  /** Application secret for decrypting the active email provider's config. */
+  appSecret: string;
+  /**
+   * When `true`, resolve recipients and report the count without sending anything
+   * or changing the newsletter's state.
+   */
+  dryRun?: boolean;
+  /** Delivery function override (tests inject a stub; production uses `sendEmail`). */
+  deliver?: NewsletterDeliver;
+}
+
+/**
+ * Sends a newsletter to its segment: `draft`/`scheduled` → `sending` → `sent`.
+ * Every recipient gets one message through the active email provider.
+ * The transition is persisted in two steps so a crash between them leaves the row visibly
+ * `sending` instead of silently lost.
+ *
+ * Failure semantics: with recipients but zero deliveries the row is reverted to its
+ * previous state and an `internal` error is thrown, so the operator can fix the
+ * provider and retry; a partial failure still marks the newsletter `sent` with
+ * `deliveredCount`/`failedCount` recorded. With zero recipients the newsletter is
+ * marked `sent` with no delivery attempted.
+ * @param locale - effective locale for error messages.
+ * @returns the newsletter after dispatch, with `recipientCount`, `deliveredCount`,
+ * `failedCount` and `sentAt` filled (except for a dry run, which changes nothing).
+ * @throws `notFound` for an unknown id, `conflict` when the newsletter was already sent
+ * or is already sending, `internal` when no recipient could be reached.
+ */
+export async function sendNewsletter(
+  db: Db,
+  id: string,
+  locale: string | undefined,
+  options: SendNewsletterOptions,
+): Promise<NewsletterDelivery> {
   const before = await getNewsletter(db, id);
   if (!before)
     throw new RpcError(RPC_ERRORS.notFound, await translateModuleMessage(db, "newsletter.notFound", locale));
@@ -134,14 +189,43 @@ export async function sendNewsletter(db: Db, id: string, locale?: string): Promi
       RPC_ERRORS.conflict,
       await translateModuleMessage(db, "newsletter.alreadySent", locale, { status: before.status }),
     );
-  const recipients = await countRecipients(db, before.segment);
+  const recipients = await listRecipientEmails(db, before.segment);
+  if (options.dryRun) {
+    return { ...before, recipientCount: recipients.length, deliveredCount: 0, failedCount: 0 };
+  }
+  const deliver: NewsletterDeliver = options.deliver ?? sendEmail;
   const now = toDbTime(new Date());
   await db.sql`UPDATE newsletters SET status = 'sending' WHERE id = ${id}`;
-  await db.sql`UPDATE newsletters SET status = 'sent', recipient_count = ${recipients}, sent_at = ${now}
+  let delivered = 0;
+  let failed = 0;
+  for (const to of recipients) {
+    try {
+      await deliver(db, options.appSecret, {
+        to,
+        subject: before.subject,
+        text: before.body,
+        html: before.body,
+      });
+      delivered += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (recipients.length > 0 && delivered === 0) {
+    await db.sql`UPDATE newsletters SET status = ${before.status} WHERE id = ${id}`;
+    throw new RpcError(
+      RPC_ERRORS.internal,
+      await translateModuleMessage(db, "newsletter.deliveryFailed", locale, {
+        delivered: 0,
+        recipients: recipients.length,
+      }),
+    );
+  }
+  await db.sql`UPDATE newsletters SET status = 'sent', recipient_count = ${recipients.length}, sent_at = ${now}
     WHERE id = ${id}`;
   const sent = await getNewsletter(db, id);
   if (!sent) throw new Error("Newsletter vanished after send");
-  return sent;
+  return { ...sent, deliveredCount: delivered, failedCount: failed };
 }
 
 /**

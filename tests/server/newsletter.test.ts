@@ -1,14 +1,42 @@
 /** Newsletter RPC tests: segments, queue dispatch, open/click tracking. */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createMember } from "../../src/server/accounts";
 import { createApp } from "../../src/server/app";
-import { loadConfig } from "../../src/server/config";
+import { encryptSecret } from "../../src/server/auth/crypto";
+import { loadConfig, TEST_APP_SECRET } from "../../src/server/config";
+import { type Db, newId } from "../../src/server/db";
 import type { RpcRegistry } from "../../src/server/rpc/core";
 import { newsletterMethods } from "../../src/server/rpc/methods/newsletter";
 import { registry } from "../../src/server/rpc/registry";
 import { MemoryRateLimiter } from "../../src/server/security/rate-limit";
 import { SettingsStore } from "../../src/server/settings-store";
 import { bootApp, PASSWORD, SITE } from "./helpers";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+/** Inserts an active Resend provider and stubs fetch to record every send. */
+async function stubResend(db: Db, failOnCall?: number): Promise<{ calls: { to: string }[] }> {
+  const calls: { to: string }[] = [];
+  await db.sql`INSERT INTO email_providers (id, kind, config_encrypted, is_active)
+    VALUES (${newId()}, 'resend', ${encryptSecret(TEST_APP_SECRET, JSON.stringify({ apiKey: "re_123", from: "noreply@nit.ac.id" }))}, 1)`;
+  let n = 0;
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    n += 1;
+    const body = JSON.parse(String(init?.body ?? "{}")) as { to?: string };
+    calls.push({ to: String(body.to ?? "") });
+    if (failOnCall !== undefined && n === failOnCall) {
+      return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
+    }
+    return new Response(JSON.stringify({ id: `msg-${n}` }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+  return { calls };
+}
 
 type Loose = Record<string, unknown>;
 type Auth = { cookie: string; csrf: string };
@@ -77,8 +105,9 @@ describe("newsletter.create / newsletter.list", () => {
 });
 
 describe("newsletter.send", () => {
-  test("moves draft through sending to sent, counts recipients per segment, rejects resend", async () => {
+  test("delivers through the active provider, counts recipients per segment, rejects resend", async () => {
     const { db, rpc, boss, site, userId } = await boot(newsletterMethods);
+    const { calls } = await stubResend(db);
     const alumId = await userId("alum", ["user"]);
     await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
     await createMember(
@@ -101,17 +130,113 @@ describe("newsletter.send", () => {
     expect(sentAlumni.error).toBeUndefined();
     expect((sentAlumni.result as Loose).status).toBe("sent");
     expect((sentAlumni.result as Loose).recipientCount).toBe(1);
+    expect((sentAlumni.result as Loose).deliveredCount).toBe(1);
+    expect((sentAlumni.result as Loose).failedCount).toBe(0);
     expect(typeof (sentAlumni.result as Loose).sentAt).toBe("string");
+    expect(calls.map((c) => c.to)).toEqual(["alum@nit.ac.id"]);
     const resend = await rpc("newsletter.send", { id: alumniId }, boss);
     expect(resend.error?.code).toBe(-32009);
     const membersId = await mk("members");
     const sentMembers = await rpc("newsletter.send", { id: membersId }, boss);
     expect((sentMembers.result as Loose).recipientCount).toBe(1);
+    expect((sentMembers.result as Loose).deliveredCount).toBe(1);
     const allId = await mk("all");
     const sentAll = await rpc("newsletter.send", { id: allId }, boss);
     expect((sentAll.result as Loose).recipientCount).toBe(2);
+    expect((sentAll.result as Loose).deliveredCount).toBe(2);
+    expect(calls).toHaveLength(4);
     const missing = await rpc("newsletter.send", { id: "00000000-0000-0000-0000-000000000000" }, boss);
     expect(missing.error?.code).toBe(-32005);
+    await db.close();
+  });
+
+  test("without a provider the send fails, the row stays a draft, and retry works", async () => {
+    const { db, rpc, boss, userId } = await boot(newsletterMethods);
+    const alumId = await userId("alum", ["user"]);
+    await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
+    const created = await rpc("newsletter.create", { subject: "S", segment: "alumni", body: "B" }, boss);
+    const id = (created.result as Loose).id as string;
+    const failed = await rpc("newsletter.send", { id }, boss);
+    expect(failed.error?.code).toBe(-32603);
+    const list = await rpc("newsletter.list", {}, boss);
+    expect(((list.result as Loose).items as Loose[])[0]?.status).toBe("draft");
+    const { calls } = await stubResend(db);
+    const retried = await rpc("newsletter.send", { id }, boss);
+    expect(retried.error).toBeUndefined();
+    expect((retried.result as Loose).status).toBe("sent");
+    expect((retried.result as Loose).deliveredCount).toBe(1);
+    expect(calls).toHaveLength(1);
+    await db.close();
+  });
+
+  test("a partial provider failure still marks sent and reports delivered/failed", async () => {
+    const { db, rpc, boss, site, userId } = await boot(newsletterMethods);
+    const alumId = await userId("alum", ["user"]);
+    await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
+    await createMember(
+      db,
+      {
+        email: "member@nit.ac.id",
+        displayName: "Member",
+        organization: null,
+        password: PASSWORD,
+        status: "active",
+      },
+      site,
+    );
+    await stubResend(db, 2);
+    const created = await rpc("newsletter.create", { subject: "S", segment: "all", body: "B" }, boss);
+    const id = (created.result as Loose).id as string;
+    const sent = await rpc("newsletter.send", { id }, boss);
+    expect(sent.error).toBeUndefined();
+    expect((sent.result as Loose).status).toBe("sent");
+    expect((sent.result as Loose).recipientCount).toBe(2);
+    expect((sent.result as Loose).deliveredCount).toBe(1);
+    expect((sent.result as Loose).failedCount).toBe(1);
+    await db.close();
+  });
+
+  test("dryRun reports recipients without sending or changing state", async () => {
+    const { db, rpc, boss, userId } = await boot(newsletterMethods);
+    const { calls } = await stubResend(db);
+    const alumId = await userId("alum", ["user"]);
+    await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
+    const created = await rpc("newsletter.create", { subject: "S", segment: "alumni", body: "B" }, boss);
+    const id = (created.result as Loose).id as string;
+    const preview = await rpc("newsletter.send", { id, dryRun: true }, boss);
+    expect(preview.error).toBeUndefined();
+    expect((preview.result as Loose).status).toBe("draft");
+    expect((preview.result as Loose).recipientCount).toBe(1);
+    expect((preview.result as Loose).deliveredCount).toBe(0);
+    expect(calls).toHaveLength(0);
+    const list = await rpc("newsletter.list", {}, boss);
+    expect(((list.result as Loose).items as Loose[])[0]?.status).toBe("draft");
+    await db.close();
+  });
+
+  test("a person holding both accounts gets one email, not two", async () => {
+    const { db, rpc, boss, site, userId } = await boot(newsletterMethods);
+    const { calls } = await stubResend(db);
+    const alumId = await userId("alum", ["user"]);
+    await db.sql`UPDATE users SET is_verified_alumni = 1 WHERE id = ${alumId}`;
+    const alumEmail = "alum@nit.ac.id";
+    await createMember(
+      db,
+      {
+        email: alumEmail,
+        displayName: "Same Person",
+        organization: null,
+        password: PASSWORD,
+        status: "active",
+      },
+      site,
+    );
+    const created = await rpc("newsletter.create", { subject: "S", segment: "all", body: "B" }, boss);
+    const id = (created.result as Loose).id as string;
+    const sent = await rpc("newsletter.send", { id }, boss);
+    expect((sent.result as Loose).recipientCount).toBe(1);
+    expect((sent.result as Loose).deliveredCount).toBe(1);
+    expect(calls).toHaveLength(1);
     await db.close();
   });
 });

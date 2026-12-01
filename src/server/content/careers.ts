@@ -70,6 +70,8 @@ export const MODULE_TRANSLATION_KEYS: Record<string, string> = {
   "newsletter.invalidScheduledAt": "Invalid params: scheduledAt must be an ISO date",
   "newsletter.notFound": "Newsletter not found",
   "newsletter.alreadySent": "Newsletter is already {{status}}",
+  "newsletter.deliveryFailed":
+    "Newsletter delivery failed: {{delivered}} of {{recipients}} recipients reached",
   "newsletter.tracking.invalidUrl": "Invalid params: url must be http(s) or root-relative",
   // Landing
   "landing.sections.notArray": "Invalid params: sections must be an array",
@@ -119,6 +121,8 @@ export const MODULE_TRANSLATION_KEYS_ID: Record<string, string> = {
   "newsletter.invalidScheduledAt": "Parameter tidak valid: scheduledAt harus tanggal ISO",
   "newsletter.notFound": "Newsletter tidak ditemukan",
   "newsletter.alreadySent": "Newsletter sudah {{status}}",
+  "newsletter.deliveryFailed":
+    "Pengiriman newsletter gagal: {{delivered}} dari {{recipients}} penerima tercapai",
   "newsletter.tracking.invalidUrl": "Parameter tidak valid: url harus http(s) atau diawali /",
   // Landing
   "landing.sections.notArray": "Parameter tidak valid: sections harus berupa array",

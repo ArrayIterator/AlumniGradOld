@@ -74,7 +74,93 @@ export interface SesConfig {
   from: string;
 }
 
-/** Sends one message through the active provider. */
+/** Input to the generic AWS Signature Version 4 signer ({@link signAwsRequest}). */
+export interface AwsSigV4Input {
+  /** HTTP method, e.g. `GET` or `POST`. */
+  method: string;
+  /** Request host, e.g. `email.us-east-1.amazonaws.com`. */
+  host: string;
+  /** Request path, e.g. `/v2/email/outbound-emails`. */
+  path: string;
+  /** Raw query string without the leading `?` (empty when there is none). */
+  query?: string;
+  /** Headers to sign. `host` and `x-amz-date` are added by the signer. */
+  headers: Record<string, string>;
+  /** Request body (empty string for a bodyless request). */
+  body: string;
+  /** AWS region, e.g. `us-east-1`. */
+  region: string;
+  /** AWS service, e.g. `ses` or `iam`. */
+  service: string;
+  /** AWS access key id. */
+  accessKeyId: string;
+  /** AWS secret access key. */
+  secretAccessKey: string;
+  /** Request time; the `x-amz-date` header is derived from it. */
+  now: Date;
+}
+
+/** A request signed with AWS Signature Version 4. */
+export interface AwsSigV4Signed {
+  /** Full request URL. */
+  url: string;
+  /** Headers to send, including the `authorization` header. */
+  headers: Record<string, string>;
+  /** The hex signature (the `Signature=` value of the authorization header). */
+  signature: string;
+  /** Credential scope, e.g. `20150830/us-east-1/iam/aws4_request`. */
+  scope: string;
+  /** Semicolon-joined signed header names, lowercased and sorted. */
+  signedHeaders: string;
+}
+
+/**
+ * Signs an HTTP request with AWS Signature Version 4 (pure function — no I/O).
+ * The canonical request, string-to-sign and key derivation follow the AWS
+ * documentation exactly, so the signer is verifiable against the published
+ * IAM `ListUsers` example (see `tests/providers.test.ts`).
+ * @returns the URL and headers to send, plus the signature and scope.
+ */
+export function signAwsRequest(input: AwsSigV4Input): AwsSigV4Signed {
+  const amzDate = `${input.now.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = createHash("sha256").update(input.body).digest("hex");
+  const headers: Record<string, string> = {
+    ...input.headers,
+    host: input.host,
+    "x-amz-date": amzDate,
+  };
+  const signedHeaders = Object.keys(headers)
+    .map((k) => k.toLowerCase())
+    .sort()
+    .join(";");
+  const canonicalHeaders = Object.keys(headers)
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+    .map((k) => `${k.toLowerCase()}:${String(headers[k]).trim()}\n`)
+    .join("");
+  const query = input.query ?? "";
+  const canonicalRequest = `${input.method}\n${input.path}\n${query}\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const scope = `${dateStamp}/${input.region}/${input.service}/aws4_request`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
+  const hmac = (key: Buffer | string, data: string): Buffer =>
+    createHmac("sha256", key).update(data).digest();
+  const signingKey = hmac(
+    hmac(hmac(hmac(`AWS4${input.secretAccessKey}`, dateStamp), input.region), input.service),
+    "aws4_request",
+  );
+  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+  const url = `https://${input.host}${input.path}${query ? `?${query}` : ""}`;
+  return {
+    url,
+    headers: {
+      ...headers,
+      authorization: `AWS4-HMAC-SHA256 Credential=${input.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+    signature,
+    scope,
+    signedHeaders,
+  };
+}
 export async function sendEmail(db: Db, appSecret: string, email: OutboundEmail): Promise<string> {
   const providers = await listEmailProviders(db);
   const provider = providers.find((p) => p.isActive);
@@ -156,11 +242,10 @@ async function sendViaApi(
   return String(data.id ?? data.messageId ?? "api");
 }
 
-/** Signs an SES request (SigV4) and sends one message through SESv2. */
+/** Signs an SESv2 request (SigV4) and sends one message through SESv2. */
 async function sendViaSes(config: SesConfig, from: string, email: OutboundEmail): Promise<string> {
   const region = config.region;
   const host = `email.${region}.amazonaws.com`;
-  const url = `https://${host}/v2/email/outbound-emails`;
   const body = JSON.stringify({
     FromEmailAddress: from,
     Destination: { ToAddresses: [email.to] },
@@ -171,39 +256,22 @@ async function sendViaSes(config: SesConfig, from: string, email: OutboundEmail)
       },
     },
   });
-  const now = new Date();
-  const amzDate = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
-  const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = createHash("sha256").update(body).digest("hex");
-  const headers: Record<string, string> = {
-    host,
-    "content-type": "application/json",
-    "x-amz-date": amzDate,
-    "x-amz-content-sha256": payloadHash,
-  };
-  const signedHeaders = Object.keys(headers).sort().join(";");
-  const canonicalHeaders = Object.keys(headers)
-    .sort()
-    .map((k) => `${k}:${headers[k]}\n`)
-    .join("");
-  const canonicalRequest = `POST\n/v2/email/outbound-emails\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
-  const scope = `${dateStamp}/${region}/ses/aws4_request`;
-  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
-  const hmac = (key: Buffer | string, data: string): Buffer =>
-    createHmac("sha256", key).update(data).digest();
-  const signingKey = hmac(
-    hmac(hmac(hmac(`AWS4${config.secretAccessKey}`, dateStamp), region), "ses"),
-    "aws4_request",
-  );
-  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
-  const res = await fetch(url, {
+  const signed = signAwsRequest({
     method: "POST",
+    host,
+    path: "/v2/email/outbound-emails",
     headers: {
-      ...headers,
-      authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      "content-type": "application/json",
+      "x-amz-content-sha256": createHash("sha256").update(body).digest("hex"),
     },
     body,
+    region,
+    service: "ses",
+    accessKeyId: config.accessKeyId,
+    secretAccessKey: config.secretAccessKey,
+    now: new Date(),
   });
+  const res = await fetch(signed.url, { method: "POST", headers: signed.headers, body });
   if (!res.ok) throw new Error(`SES failed: ${res.status} ${await res.text()}`);
   const data = (await res.json().catch(() => ({}))) as { MessageId?: string };
   return String(data.MessageId ?? "ses");
