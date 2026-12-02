@@ -12,7 +12,7 @@ description: Core architecture, security invariants, database boundaries, themin
 ---
 
 ## 1. Execution Workflow & Pre-Implementation Gate
-1. **Inspect First:** Always inspect existing files, `../../package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
+1. **Inspect First:** Always inspect existing files, `package.json`, git history, and migrations in `ArrayIterator/AlumniGrad` before making changes.
 2. **Phase 0 Gate (If Blueprint/Mockup Not Yet Approved):**
    - Before writing production backend execution logic or database drivers, ensure a **100% clickable & navigable UI mockup prototype** (covering public `.hbs` routes with locale & timezone display, `/portal` member self-service, and `/<custom_panel_slug>` internal dashboard including **Translations Management & Theme Translations** and **Timezone/ISO Settings**) plus the **Mermaid ERD & Portable ANSI SQL DDL** have been presented and explicitly approved by the user.
    - Once Phase 0 is approved, proceed directly to Phase 1 production implementation without re-asking.
