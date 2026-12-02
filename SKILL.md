@@ -7,9 +7,13 @@ description: Core architecture, security invariants, database boundaries, themin
 
 **Repository:** `https://github.com/ArrayIterator/AlumniGrad`  
 **Project:** AlumniGrad ("Alumni Grad - System To Connect Alumni & Educational Institution")  
+
 **Slogan:** "Connecting Alumni"
-**Branding:** https://github.com/ArrayIterator/assets/tree/main/projects/alumnigrad/images/README.md
-**Palette**: https://github.com/ArrayIterator/assets/blob/main/projects/alumnigrad/images/README.md#palettes
+
+**Branding:** `https://github.com/ArrayIterator/assets/tree/main/projects/alumnigrad/images/README.md`
+
+**Palette:** see the Branding link and point to palletes
+
 ---
 
 ## 1. Execution Workflow & Pre-Implementation Gate
